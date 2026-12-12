@@ -231,7 +231,7 @@ output, in order:
   transaction hash; the staked account has a verification budget of 1,000,000.
 - `self-paid: included`: receipt with status 1, every frame status 1,
   `gasUsed` 657,240.
-- `self-paid: VERIFY frame gas used`: about 366,700 (366,758 measured).
+- `self-paid: VERIFY frame gas used`: about 363,900 (363,858 measured).
 - The same for a `sponsored` transaction from a second account that holds 0 ETH
   (its whole balance is staked), with a `SponsorPaymaster` `PAYMENT` frame and a
   zero-value call: canonical rejection, sidecar admission, inclusion with
@@ -289,7 +289,7 @@ Chain ID 1337, 6-second slots, Docker network `faest-devnet_default` on subnet
 | Solidity `FAESTCore` | 384,957,319 |
 | Solidity `FAESTReference` | 679,349,729 |
 | `FAEST_VERIFY` precompile | 340,000 |
-| `VERIFY` frame of a `FaestAccount` on the devnet | 366,758 |
+| `VERIFY` frame of a `FaestAccount` on the devnet | 363,858 |
 | SLH-DSA-SHA2-128s in Solidity ([fastslhdsa](https://github.com/gakonst/fastslhdsa)) | 675,926 |
 
 EIP-7825 (osaka) caps a transaction at 16,777,216 gas. Method, phases and

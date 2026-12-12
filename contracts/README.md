@@ -66,11 +66,10 @@ its nonce starts at 8.
 | Part of the `VERIFY` frame | gas |
 |---|---:|
 | `FAEST_VERIFY` | 340,000 |
-| first access to `0x1fa` (cold in the ethrex fork) | 3,000 |
 | five cold helper calls (`SIGPARAM`, `TXPARAM`, `SIGDATACOPY`, `FRAMEPARAM`, `APPROVE`) | about 15,000 |
 | copies and memory for 5,060 + 5,124 bytes, ABI work | about 5,000 |
-| total, estimated | about 365,000 |
-| total, measured on the devnet ([devnet](../devnet/README.md)) | 366,758 |
+| total, estimated | about 362,000 |
+| total, measured on the devnet ([devnet](../devnet/README.md)) | 363,858 |
 
 Give the `VERIFY` frame 400,000 execution gas. That is more than EIP-8141's
 `MAX_VERIFY_GAS = 100,000`, so ethrex's canonical mempool refuses the
