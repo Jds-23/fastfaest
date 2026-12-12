@@ -45,7 +45,7 @@ verifying the 32-byte hash as the message and returning the selector or
 ## Installing
 
 ```
-forge install gakonst/fastfaest
+forge install Jds-23/fastfaest
 echo 'fastfaest/=lib/fastfaest/solidity/src/' >> remappings.txt
 ```
 

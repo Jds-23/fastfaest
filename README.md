@@ -21,9 +21,9 @@ Node.js and an on-chain verifier in Solidity.
 
 | Language | From GitHub | Guide |
 | --- | --- | --- |
-| Rust | `cargo add fastfaest --git https://github.com/gakonst/fastfaest` | [Quick start](#quick-start), [docs/ABI.md](docs/ABI.md) |
-| Node.js | `git clone --depth 1 https://github.com/gakonst/fastfaest && cd fastfaest/bindings/node && npm pack` | [Quick start](#quick-start), [docs/ABI.md](docs/ABI.md) |
-| Solidity | `forge install gakonst/fastfaest` | [solidity](solidity/README.md) |
+| Rust | `cargo add fastfaest --git https://github.com/Jds-23/fastfaest` | [Quick start](#quick-start), [docs/ABI.md](docs/ABI.md) |
+| Node.js | `git clone --depth 1 https://github.com/Jds-23/fastfaest && cd fastfaest/bindings/node && npm pack` | [Quick start](#quick-start), [docs/ABI.md](docs/ABI.md) |
+| Solidity | `forge install Jds-23/fastfaest` | [solidity](solidity/README.md) |
 
 Rust needs 1.88 or newer. The Node.js package builds from source: `npm pack`
 runs `scripts/build`, which needs Rust with the `wasm32-unknown-unknown` target
@@ -33,7 +33,7 @@ project. Node.js 18 or newer.
 
 ## Quick start
 
-Rust (`Cargo.toml`: `fastfaest = { git = "https://github.com/gakonst/fastfaest" }`
+Rust (`Cargo.toml`: `fastfaest = { git = "https://github.com/Jds-23/fastfaest" }`
 and `getrandom = { version = "0.4", features = ["sys_rng"] }`):
 
 ```rust
