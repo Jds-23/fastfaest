@@ -44,6 +44,13 @@ echo "== sdk"
     npm run build --silent
 )
 
+echo "== wallet"
+(
+    cd wallet
+    npm ci --silent
+    npm run typecheck --silent
+)
+
 echo "== fmt"
 cargo fmt --all --check
 
