@@ -8,6 +8,7 @@ import {
     FrameParam,
     SigParam
 } from "@forshtat/hegota-support/contracts/HegotaSupport.sol";
+import {IStakingRegistry} from "./IStakingRegistry.sol";
 
 contract FaestAccount is HegotaSupport(Devnet.ERC8421_WORKSHOP) {
     struct Call {
@@ -30,6 +31,9 @@ contract FaestAccount is HegotaSupport(Devnet.ERC8421_WORKSHOP) {
     bytes32 public immutable publicKey;
 
     error PublicKeyZero();
+    error StakingRegistryZero();
+    error UnstakeDelayZero();
+    error StakeZero();
     error SignatureSchemeNotArbitrary(uint256 scheme);
     error SignatureLengthInvalid(uint256 length);
     error SignatureInvalid();
@@ -39,9 +43,14 @@ contract FaestAccount is HegotaSupport(Devnet.ERC8421_WORKSHOP) {
     error BatchTooLong(uint256 length);
     error CallFailed(uint256 index, bytes reason);
 
-    constructor(bytes32 publicKey_) payable {
+    constructor(bytes32 publicKey_, IStakingRegistry stakingRegistry_, uint32 unstakeDelaySec_, uint256 stake_)
+        payable {
         if (publicKey_ == bytes32(0)) revert PublicKeyZero();
+        if (address(stakingRegistry_) == address(0)) revert StakingRegistryZero();
+        if (unstakeDelaySec_ == 0) revert UnstakeDelayZero();
+        if (stake_ == 0) revert StakeZero();
         publicKey = publicKey_;
+        stakingRegistry_.addStake{value: stake_}(unstakeDelaySec_);
     }
 
     fallback() external {

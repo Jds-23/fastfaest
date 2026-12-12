@@ -13,8 +13,8 @@ The contracts follow the
 
 | Contract | Role |
 |---|---|
-| `FaestAccount` | immutable 32-byte FAEST public key. Its fallback is the `VERIFY` frame: it checks the FAEST signature over the frame transaction's signature hash and approves. `execute` and `executeBatch` run calls from a `SENDER` frame. `isValidSignature` is ERC-1271 through the precompile. |
-| `FaestAccountFactory` | `createAccount(publicKey)` deploys a `FaestAccount` with CREATE2, salt = public key, forwarding `msg.value`; `addressOf(publicKey)` predicts the address. |
+| `FaestAccount` | immutable 32-byte FAEST public key. Its constructor stakes `stake` of its creation value in the ERC-8421 staking registry with `unstakeDelaySec`; the rest stays as balance. Its fallback is the `VERIFY` frame: it checks the FAEST signature over the frame transaction's signature hash and approves. `execute` and `executeBatch` run calls from a `SENDER` frame. `isValidSignature` is ERC-1271 through the precompile. |
+| `FaestAccountFactory` | constructed with the staking registry, `unstakeDelaySec` and `accountStake`. `createAccount(publicKey)` requires `msg.value >= accountStake` and deploys a `FaestAccount` with CREATE2, salt = public key, forwarding `msg.value`, so every account is born staked; `addressOf(publicKey)` predicts the address. |
 | `SponsorPaymaster` | approves `PAYMENT` for any frame transaction whose maximum cost (`TXPARAM 0x06`, an ethrex extension) is at most the immutable `maxTransactionCost`. The owner withdraws ETH and manages the ERC-8421 stake in the staking registry (`addStake`, `unlockStake`, `withdrawStake`). |
 
 ## Frame transaction layout
@@ -76,7 +76,8 @@ Give the `VERIFY` frame 400,000 execution gas. That is more than EIP-8141's
 `MAX_VERIFY_GAS = 100,000`, so ethrex's canonical mempool refuses the
 transaction. ERC-8421 alternative mempools budget verification gas per entity
 (100,000 unstaked, 1,000,000 staked), so a staked FAEST account is admitted
-there; an unstaked one needs direct inclusion. The 5,060-byte signature also costs about
+there. Accounts from `FaestAccountFactory` are staked at creation, so their
+first frame transaction is already admitted. The 5,060-byte signature also costs about
 80,000 gas of transaction data.
 
 ## Build and deploy
@@ -91,6 +92,8 @@ PAYMASTER_OWNER=0x... \
 PAYMASTER_MAX_TRANSACTION_COST_WEI=1000000000000000 \
 PAYMASTER_FUNDING_WEI=10000000000000000 \
 STAKING_REGISTRY=0xd51c04d7a0b01124e84de152f4e56d9eecb22d2f \
+UNSTAKE_DELAY_SECONDS=86400 \
+ACCOUNT_STAKE_WEI=1000000000000000000 \
 forge script script/Deploy.s.sol --tc Deploy --rpc-url "$RPC_URL" --private-key "$PRIVATE_KEY" --broadcast
 ```
 

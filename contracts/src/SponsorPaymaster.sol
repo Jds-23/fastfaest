@@ -1,12 +1,7 @@
 pragma solidity ^0.8.24;
 
 import {HegotaSupport, Devnet, Scope, TxParam} from "@forshtat/hegota-support/contracts/HegotaSupport.sol";
-
-interface IStakingRegistry {
-    function addStake(uint32 unstakeDelaySec) external payable;
-    function unlockStake() external;
-    function withdrawStake(address payable withdrawAddress) external;
-}
+import {IStakingRegistry} from "./IStakingRegistry.sol";
 
 contract SponsorPaymaster is HegotaSupport(Devnet.ERC8421_WORKSHOP) {
     address public immutable owner;
