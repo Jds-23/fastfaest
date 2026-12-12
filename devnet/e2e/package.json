@@ -9,7 +9,7 @@
     "node": ">=20.12"
   },
   "dependencies": {
-    "@forshtat/hegota-support": "0.0.1",
+    "@fastfaest/sdk": "file:../../sdk",
     "fastfaest": "file:../../bindings/node",
     "viem": "^2.57.10"
   }
