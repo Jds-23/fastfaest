@@ -66,6 +66,25 @@ pub fn keygen<R: CryptoRng + ?Sized>(rng: &mut R) -> KeyPair {
     }
 }
 
+pub fn key_pair_from_secret_key(secret_key: &[u8]) -> Result<KeyPair, Error> {
+    if secret_key.len() != SECRET_KEY_LENGTH_BYTES {
+        return Err(Error::SecretKeyLength);
+    }
+    let signing_key =
+        FAESTEM128fSigningKey::try_from(secret_key).map_err(|_| Error::SecretKeyInvalid)?;
+    let secret_key_bytes: SecretKey = signing_key.to_bytes();
+    let public_key: PublicKey = signing_key.verifying_key().to_bytes();
+    assert_eq!(secret_key_bytes[..], secret_key[..]);
+    assert_eq!(
+        secret_key_bytes[..OWF_INPUT_LENGTH_BYTES],
+        public_key[..OWF_INPUT_LENGTH_BYTES]
+    );
+    Ok(KeyPair {
+        public_key,
+        secret_key: secret_key_bytes,
+    })
+}
+
 pub fn sign(secret_key: &[u8], message: &[u8], randomness: &[u8]) -> Result<Signature, Error> {
     if secret_key.len() != SECRET_KEY_LENGTH_BYTES {
         return Err(Error::SecretKeyLength);
