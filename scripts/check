@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-for tool in cargo wasm-bindgen node forge python3; do
+for tool in cargo wasm-bindgen node npm forge python3; do
     command -v "$tool" >/dev/null || { echo "missing $tool (wasm-bindgen: cargo install wasm-bindgen-cli --version 0.2.130)" >&2; exit 1; }
 done
 
@@ -27,6 +27,14 @@ echo "== solidity"
     python3 -I script/keccak_yul.py --check
     forge fmt --check
     forge script script/Check.s.sol --tc Check
+)
+
+echo "== contracts"
+(
+    cd contracts
+    npm ci --silent
+    forge fmt --check
+    forge build
 )
 
 echo "== fmt"
