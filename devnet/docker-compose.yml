@@ -1,0 +1,141 @@
+name: faest-devnet
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.81.0/24
+
+services:
+  genesis:
+    image: ethpandaops/ethereum-genesis-generator:6.1.6
+    environment:
+      - GENESIS_TIMESTAMP
+    volumes:
+      - ./data/genesis:/data
+      - ./genesis.values.env:/config/values.env:ro
+    command: ["all"]
+
+  validator-keys:
+    image: protolambda/eth2-val-tools:latest
+    volumes:
+      - ./data/validator-keys:/data
+    command:
+      - keystores
+      - --insecure
+      - --source-mnemonic
+      - "sleep moment list remain like wall lake industry canvas wonder ecology elite duck salad naive syrup frame brass utility club odor country obey pudding"
+      - --source-min=0
+      - --source-max=32
+      - --out-loc=/data/keystores
+
+  ethrex:
+    image: ethrex-faest:local
+    volumes:
+      - ./data/genesis:/genesis:ro
+      - ./data/ethrex:/data
+    ports:
+      - "8545:8545/tcp"
+    command:
+      - "--network=/genesis/metadata/genesis.json"
+      - "--datadir=/data"
+      - "--http.addr=0.0.0.0"
+      - "--http.port=8545"
+      - "--http.api=eth,net,web3,ethrex,debug,admin,txpool"
+      - "--authrpc.addr=0.0.0.0"
+      - "--authrpc.port=8551"
+      - "--authrpc.jwtsecret=/genesis/jwt/jwtsecret"
+      - "--log.level=info"
+      - "--syncmode=full"
+      - "--p2p.addr=0.0.0.0"
+      - "--p2p.port=30303"
+      - "--discovery.port=30303"
+
+  lighthouse-beacon:
+    image: ethpandaops/lighthouse:focil
+    networks:
+      default:
+        ipv4_address: ${LIGHTHOUSE_BEACON_1_IP:?set by devnet/up}
+    volumes:
+      - ./data/genesis:/genesis:ro
+      - ./data/lighthouse-beacon:/data
+    entrypoint: ["lighthouse"]
+    command:
+      - bn
+      - --testnet-dir=/genesis/metadata
+      - --datadir=/data
+      - --execution-endpoint=http://ethrex:8551
+      - --execution-jwt=/genesis/jwt/jwtsecret
+      - --debug-level=info
+      - --http
+      - --http-address=0.0.0.0
+      - --http-port=5052
+      - --listen-address=0.0.0.0
+      - --port=9000
+      - --supernode
+      - --allow-insecure-genesis-sync
+      - --ignore-ws-check
+      - --enr-address=${LIGHTHOUSE_BEACON_1_IP:?set by devnet/up}
+
+  lighthouse-beacon-2:
+    image: ethpandaops/lighthouse:focil
+    volumes:
+      - ./data/genesis:/genesis:ro
+      - ./data/lighthouse-beacon-2:/data
+    entrypoint: ["lighthouse"]
+    command:
+      - bn
+      - --testnet-dir=/genesis/metadata
+      - --datadir=/data
+      - --execution-endpoint=http://ethrex:8551
+      - --execution-jwt=/genesis/jwt/jwtsecret
+      - --debug-level=info
+      - --http
+      - --http-address=0.0.0.0
+      - --http-port=5052
+      - --listen-address=0.0.0.0
+      - --port=9000
+      - --supernode
+      - --allow-insecure-genesis-sync
+      - --ignore-ws-check
+      - --boot-nodes=${LIGHTHOUSE_BEACON_1_ENR:?set by devnet/up}
+
+  lighthouse-validator:
+    image: ethpandaops/lighthouse:focil
+    volumes:
+      - ./data/genesis:/genesis:ro
+      - ./data/lighthouse-validator:/data
+      - ./data/validator-keys/keystores/keys:/data/validators
+      - ./data/validator-keys/keystores/secrets:/data/secrets:ro
+    entrypoint: ["lighthouse"]
+    command:
+      - vc
+      - --testnet-dir=/genesis/metadata
+      - --datadir=/data
+      - --secrets-dir=/data/secrets
+      - --beacon-nodes=http://lighthouse-beacon:5052
+      - --init-slashing-protection
+      - --suggested-fee-recipient=0x5544596212F91984C986A919C8026DF0576816f9
+
+  sidecar:
+    image: mempool-sidecar-faest:local
+    volumes:
+      - ./sidecar.config.json:/usr/app/config.json:ro
+      - ./data/sidecar:/usr/app/data
+    ports:
+      - "14337:14337/tcp"
+    environment:
+      - SKANDHA_PRECOMPILES=0x00000000000000000000000000000000000001fa
+      - SKANDHA_MIN_STAKE=1000000000000000000
+      - SKANDHA_MIN_UNSTAKE_DELAY=86400
+      - SKANDHA_FAUCET_KEY=${SKANDHA_FAUCET_KEY:?set by devnet/up}
+    command:
+      - standalone
+      - --configFile=/usr/app/config.json
+      - --dataDir=/usr/app/data
+      - --api.address=0.0.0.0
+      - --api.port=14337
+      - --api.wsPort=14337
+      - --executor.bundlingMode=auto
+      - --redirectRpc
+      - --explorer.enable
