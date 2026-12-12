@@ -5,10 +5,12 @@ DEVNET_DIR="$(cd "$(dirname "$0")" && pwd)"
 DATA_DIR="$DEVNET_DIR/data"
 COMPOSE_ENV="$DATA_DIR/compose.env"
 NETWORK_NAME="faest-devnet_default"
-LIGHTHOUSE_BEACON_1_IP="172.30.81.10"
+DEVNET_SUBNET="${DEVNET_SUBNET-172.30.81.0/24}"
+LIGHTHOUSE_BEACON_1_IP="${LIGHTHOUSE_BEACON_1_IP-172.30.81.10}"
 BEACON_HTTP_PORT="5052"
 ETHREX_RPC_URL="http://localhost:8545"
 SIDECAR_RPC_URL="http://localhost:14337/rpc"
+EXPLORER_URL="http://localhost:5173"
 DEPLOYER_PRIVATE_KEY="0x06f911c1ecb2053bb443ba0a0e28d630c583c3c0c2f334a9ecdc8c7c6ad4ea15"
 FAUCET_FUNDING_ETH="1000ether"
 FAEST_VERIFY_ADDRESS="0x00000000000000000000000000000000000001fa"
@@ -28,9 +30,18 @@ rpc_hex() {
 }
 
 write_env() {
-  printf 'GENESIS_TIMESTAMP=%s\nLIGHTHOUSE_BEACON_1_IP=%s\nLIGHTHOUSE_BEACON_1_ENR=%s\nSKANDHA_FAUCET_KEY=%s\n' \
-    "$GENESIS_TIMESTAMP" "$LIGHTHOUSE_BEACON_1_IP" "$1" "$FAUCET_PRIVATE_KEY" > "$COMPOSE_ENV"
+  printf 'GENESIS_TIMESTAMP=%s\nDEVNET_SUBNET=%s\nLIGHTHOUSE_BEACON_1_IP=%s\nLIGHTHOUSE_BEACON_1_ENR=%s\nSKANDHA_FAUCET_KEY=%s\n' \
+    "$GENESIS_TIMESTAMP" "$DEVNET_SUBNET" "$LIGHTHOUSE_BEACON_1_IP" "$1" "$FAUCET_PRIVATE_KEY" > "$COMPOSE_ENV"
 }
+
+if [ -z "$DEVNET_SUBNET" ]; then
+  echo "error: DEVNET_SUBNET is empty" >&2
+  exit 1
+fi
+if [ -z "$LIGHTHOUSE_BEACON_1_IP" ]; then
+  echo "error: LIGHTHOUSE_BEACON_1_IP is empty" >&2
+  exit 1
+fi
 
 if [ -e "$DATA_DIR/genesis" ]; then
   echo "error: $DATA_DIR already holds a chain; run devnet/down --wipe first" >&2
@@ -74,7 +85,7 @@ if [ -z "$CHAIN_ID" ] || [ "$CHAIN_ID" = "null" ]; then
   echo "error: ethrex RPC not answering" >&2
   exit 1
 fi
-compose up -d sidecar
+compose up -d sidecar explorer
 
 HEGOTA_TIME="$(jq -r '.config.bogotaTime // empty' "$DATA_DIR/genesis/metadata/genesis.json")"
 if [ -z "$HEGOTA_TIME" ]; then
@@ -110,3 +121,4 @@ fi
 SIDECAR_CHAIN_ID="$(rpc_hex "$SIDECAR_RPC_URL" eth_chainId '[]')"
 echo "hegota active at block $((BLOCK_NUMBER)) after $(($(date +%s) - START_SECONDS))s"
 echo "ethrex $ETHREX_RPC_URL, sidecar $SIDECAR_RPC_URL (chain $((SIDECAR_CHAIN_ID))), faucet $FAUCET_ADDRESS"
+echo "explorer $EXPLORER_URL"

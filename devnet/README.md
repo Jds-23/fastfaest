@@ -12,6 +12,8 @@ and the alternative mempool admits and gets included.
 - Docker with about 6 CPUs and 8 GB of memory.
 - Local images `ethrex-faest:local` (ethrex `faest-precompile` branch) and
   `mempool-sidecar-faest:local` (sidecar `erc8421-budget` branch, `docker build -t mempool-sidecar-faest:local .`).
+- Local image `mempool-sidecar-faest-explorer:local`, the explorer UI, built in the same sidecar checkout
+  (`docker build -f packages/devnet-ui/Dockerfile -t mempool-sidecar-faest-explorer:local .`).
 - Foundry (`forge`, `cast`), `jq`, `curl`, Node.js 20.12 or newer.
 - The WebAssembly binding built in `bindings/node` (`npm pack` there runs `scripts/build`).
 - The TypeScript SDK built in `sdk` (`npm ci && npm run build`); the e2e links both with `file:`.
@@ -19,7 +21,7 @@ and the alternative mempool admits and gets included.
 ## Run
 
 ```sh
-devnet/up                       # genesis, chain, sidecar; returns once Hegota is active (about 7.5 minutes)
+devnet/up                       # genesis, chain, sidecar, explorer; returns once Hegota is active (about 7.5 minutes)
 devnet/deploy                   # FaestAccountFactory + SponsorPaymaster, stakes the paymaster, writes devnet/addresses.json
 (cd sdk && npm ci && npm run build)
 (cd devnet/e2e && npm install && npm run e2e)
@@ -48,6 +50,7 @@ admitted by the sidecar.
 |---|---|
 | `localhost:8545` | ethrex JSON-RPC (canonical mempool, `ethrex_*` methods) |
 | `localhost:14337/rpc` | sidecar JSON-RPC: `eth_sendFrameTransaction`, `skandha_frameTransactionStatus`, `skandha_explorer_*`, faucet `skandha_explorer_faucet`; other `eth_*` calls are forwarded to ethrex |
+| `localhost:5173` | explorer UI for the sidecar: pool, admission activity, transactions, faucet |
 
 Chain ID `1337`. Slots are 6 seconds. Genesis is 60 seconds after `devnet/up` starts,
 Amsterdam at epoch 1 and Hegota at epoch 2 (384 seconds after genesis).
@@ -64,12 +67,32 @@ funded with 1,000 ETH.
 | `genesis` | one-shot `ethereum-genesis-generator`: EL and CL genesis, JWT secret, the staking registry predeploy |
 | `validator-keys` | one-shot `eth2-val-tools`: keystores for the 32 genesis validators |
 | `ethrex` | execution client `ethrex-faest:local` with the FAEST precompile |
-| `lighthouse-beacon` | beacon node driving ethrex, static IP `172.30.81.10` for its ENR |
+| `lighthouse-beacon` | beacon node driving ethrex, static IP `LIGHTHOUSE_BEACON_1_IP` for its ENR |
 | `lighthouse-beacon-2` | passive beacon peer, needed for Lighthouse to leave the stalled sync state |
 | `lighthouse-validator` | validator client for the 32 validators |
 | `sidecar` | `mempool-sidecar-faest:local` in standalone mode, auto bundling, explorer and faucet enabled |
+| `explorer` | `mempool-sidecar-faest-explorer:local`, the static explorer UI, preset to `localhost:14337/rpc` |
 
 The staking registry (`NaiveStakingRegistry`, ERC-8421 `IStakingRegistry`) is preloaded in
 genesis at `0xd51c04d7a0b01124e84de152f4e56d9eecb22d2f`, the address of the upstream devnet.
 The sidecar runs with `SKANDHA_PRECOMPILES=0x…01fa`, `SKANDHA_MIN_STAKE` 1 ETH and
 `SKANDHA_MIN_UNSTAKE_DELAY` 86,400 seconds.
+
+The sidecar runs standalone: a single node with no p2p and no gateway node, since one machine
+needs no mempool propagation. Genesis is 60 seconds after `devnet/up` starts (upstream 300 s) on
+purpose, so a single-machine devnet reaches Hegota sooner.
+
+## Configuration
+
+The Docker network `faest-devnet_default` uses a fixed subnet so that `lighthouse-beacon` has a
+static IP for its ENR. If it collides with another local network, override both together for
+`devnet/up`; it writes them to `data/compose.env` for later compose commands:
+
+| Variable | Default |
+|---|---|
+| `DEVNET_SUBNET` | `172.30.81.0/24` |
+| `LIGHTHOUSE_BEACON_1_IP` | `172.30.81.10` (must lie in `DEVNET_SUBNET`) |
+
+```sh
+DEVNET_SUBNET=172.31.99.0/24 LIGHTHOUSE_BEACON_1_IP=172.31.99.10 devnet/up
+```

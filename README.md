@@ -68,11 +68,12 @@ git clone --branch faest-precompile https://github.com/Jds-23/ethrex ethrex-faes
 git clone --branch erc8421-budget https://github.com/Jds-23/mempool-workshop-sidecar mempool-sidecar-faest
 ```
 
-Build the two local images the devnet uses:
+Build the three local images the devnet uses:
 
 ```sh
 (cd ethrex-faest && make build-image IMAGE=ethrex-faest:local)
 (cd mempool-sidecar-faest && docker build -t mempool-sidecar-faest:local .)
+(cd mempool-sidecar-faest && docker build -f packages/devnet-ui/Dockerfile -t mempool-sidecar-faest-explorer:local .)
 docker image ls | grep -E 'ethrex-faest|mempool-sidecar-faest'
 ```
 
@@ -201,7 +202,7 @@ They write `bench/results/native.json`, `wasm.json` and `gas.json` (and
 ## Devnet end to end
 
 A single-machine Hegota devnet: ethrex with `FAEST_VERIFY`, two Lighthouse
-beacon nodes and a validator client, and the sidecar. Details are in
+beacon nodes and a validator client, the sidecar and its explorer UI. Details are in
 [devnet/README.md](devnet/README.md). From the fastfaest directory, after
 [Setup](#setup):
 
@@ -212,7 +213,7 @@ devnet/deploy
 devnet/down
 ```
 
-`devnet/up` writes genesis, starts the chain and the sidecar, funds the faucet
+`devnet/up` writes genesis, starts the chain, the sidecar and the explorer, funds the faucet
 and returns once Hegota is active (about 7.5 minutes), printing
 `hegota active at block N after Ns`. It refuses to start over an existing chain.
 
@@ -255,9 +256,12 @@ next `devnet/up`.
 | --- | --- |
 | `http://localhost:8545` | ethrex JSON-RPC (canonical mempool, `ethrex_*` methods) |
 | `http://localhost:14337/rpc` | sidecar JSON-RPC (`eth_sendFrameTransaction`, `skandha_frameTransactionStatus`, faucet `skandha_explorer_faucet`; other `eth_*` calls forwarded to ethrex) |
+| `http://localhost:5173` | explorer UI for the sidecar |
 
 Chain ID 1337, 6-second slots, Docker network `faest-devnet_default` on subnet
-`172.30.81.0/24` with `lighthouse-beacon` at `172.30.81.10`.
+`172.30.81.0/24` with `lighthouse-beacon` at `172.30.81.10`, overridable with
+`DEVNET_SUBNET` and `LIGHTHOUSE_BEACON_1_IP` (see
+[devnet/README.md](devnet/README.md#configuration)).
 
 ## Troubleshooting
 
@@ -270,8 +274,8 @@ Chain ID 1337, 6-second slots, Docker network `faest-devnet_default` on subnet
   then `devnet/down --wipe` and `devnet/up` again.
 - `Pool overlaps with other one on this address space`: another Docker network
   uses `172.30.81.0/24`. Remove it (`docker network ls`, `docker network rm`),
-  or change the subnet in `devnet/docker-compose.yml` and
-  `LIGHTHOUSE_BEACON_1_IP` in `devnet/up` together.
+  or run `devnet/up` with `DEVNET_SUBNET` and `LIGHTHOUSE_BEACON_1_IP` set
+  to a free subnet and an address in it.
 - `error: devnet/data already holds a chain`: run `devnet/down --wipe`.
 - Waiting for Hegota: `devnet/up` prints `block N, Ns to hegota` until
   `eth_config` lists `FAEST_VERIFY`, and fails after 400 polls of 3 seconds.
