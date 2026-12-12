@@ -11,3 +11,7 @@ categories.workspace = true
 [dependencies]
 faest = "=0.3.0"
 rand_core = { version = "=0.10.1", default-features = false }
+
+[dev-dependencies]
+hex = "=0.4.3"
+nist-pqc-seeded-rng = "=0.4.1"
