@@ -6,7 +6,6 @@ import {
   defineChain,
   encodeFunctionData,
   formatEther,
-  hexToBigInt,
   hexToBytes,
   http,
   parseAbi,
@@ -24,23 +23,16 @@ const SIDECAR_RPC_URL = "http://localhost:14337/rpc";
 const DEPLOYER_PRIVATE_KEY = "0x06f911c1ecb2053bb443ba0a0e28d630c583c3c0c2f334a9ecdc8c7c6ad4ea15";
 const PROFILE_ID = "ethrex-eip8141-tracer";
 const ACCOUNT_FUNDING = parseEther("2");
-const SPONSORED_ACCOUNT_STAKE = parseEther("1");
-const ACCOUNT_STAKE = parseEther("1");
-const UNSTAKE_DELAY_SECONDS = 86_400;
 const TRANSFER_VALUE = parseEther("0.01");
 const SPONSORED_TRANSFER_VALUE = 0n;
 const MAX_FEE_PER_GAS = 1_000_000_000n;
 const VERIFY_EXECUTION_GAS = 400_000n;
 const PAYMASTER_VERIFY_EXECUTION_GAS = 50_000n;
-const STAKE_SENDER_EXECUTION_GAS = 200_000n;
-const STAKE_SENDER_STATE_GAS = 300_000n;
 const TRANSFER_SENDER_EXECUTION_GAS = 300_000n;
 const TRANSFER_SENDER_STATE_GAS = 200_000n;
 const PUBLIC_KEY_BYTES = 32;
 const RECEIPT_POLL_INTERVAL_MS = 2_000;
 const RECEIPT_POLL_ATTEMPTS_MAX = 60;
-const PRIVILEGED_SUBMIT_ATTEMPTS_MAX = 5;
-const PRIVILEGED_RECEIPT_POLL_ATTEMPTS_MAX = 6;
 const FRAME_STATUS_SUCCESS = 1;
 
 class E2eError extends Error {
@@ -56,7 +48,6 @@ const FACTORY_ABI = parseAbi([
 ]);
 const ACCOUNT_ABI = parseAbi(["function execute(address target, uint256 value, bytes data)"]);
 const REGISTRY_ABI = parseAbi([
-  "function addStake(uint32 unstakeDelaySec) payable",
   "function getDepositInfo(address account) view returns (uint256 stake, uint32 unstakeDelaySec, uint64 withdrawTime)",
 ]);
 
@@ -69,6 +60,8 @@ const chain = defineChain({
   rpcUrls: { default: { http: [ETHREX_RPC_URL] } },
 });
 const publicClient = createPublicClient({ chain, transport: http(ETHREX_RPC_URL) });
+if (typeof addresses.accountStake !== "string") throw new E2eError("ACCOUNT_STAKE_MISSING", ADDRESSES_FILE.pathname);
+const accountStake = BigInt(addresses.accountStake);
 const deployer = createWalletClient({ chain, transport: http(ETHREX_RPC_URL), account: privateKeyToAccount(DEPLOYER_PRIVATE_KEY) });
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -78,17 +71,21 @@ function log(title, value) {
   if (value !== undefined) console.log(typeof value === "string" ? value : JSON.stringify(value, null, 2));
 }
 
-async function createAccount(publicKey, funding) {
+async function createAccount(publicKey, value) {
   const account = await publicClient.readContract({
     address: addresses.faestAccountFactory, abi: FACTORY_ABI, functionName: "addressOf", args: [publicKey],
   });
   const hash = await deployer.writeContract({
-    address: addresses.faestAccountFactory, abi: FACTORY_ABI, functionName: "createAccount", args: [publicKey], value: funding,
+    address: addresses.faestAccountFactory, abi: FACTORY_ABI, functionName: "createAccount", args: [publicKey], value,
   });
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new E2eError("ACCOUNT_CREATION_FAILED", hash);
   const code = await publicClient.getCode({ address: account });
   if (code === undefined || code === "0x") throw new E2eError("ACCOUNT_NOT_DEPLOYED", account);
+  const [stake] = await publicClient.readContract({
+    address: addresses.stakingRegistry, abi: REGISTRY_ABI, functionName: "getDepositInfo", args: [account],
+  });
+  if (stake < accountStake) throw new E2eError("ACCOUNT_NOT_STAKED", `${account} stake ${stake}`);
   return account;
 }
 
@@ -129,11 +126,6 @@ function executeData(target, value, data) {
   return encodeFunctionData({ abi: ACCOUNT_ABI, functionName: "execute", args: [target, value, data] });
 }
 
-function stakeData() {
-  const addStake = encodeFunctionData({ abi: REGISTRY_ABI, functionName: "addStake", args: [UNSTAKE_DELAY_SECONDS] });
-  return executeData(addresses.stakingRegistry, ACCOUNT_STAKE, addStake);
-}
-
 async function pollReceipt(hash, attemptsMax) {
   for (let attempt = 0; attempt < attemptsMax; attempt++) {
     const receipt = await rpc(ETHREX_RPC_URL, "eth_getTransactionReceipt", [hash]);
@@ -149,20 +141,6 @@ function assertFramesSucceeded(receipt) {
   receipt.frameReceipts.forEach((frameReceipt, index) => {
     if (Number(frameReceipt.status) !== FRAME_STATUS_SUCCESS) throw new E2eError("FRAME_FAILED", `frame ${index} of ${receipt.transactionHash}`);
   });
-}
-
-async function submitPrivileged(tx) {
-  const raw = encodeTx(profile, tx);
-  const hash = txHash(profile, tx);
-  for (let attempt = 0; attempt < PRIVILEGED_SUBMIT_ATTEMPTS_MAX; attempt++) {
-    await rpc(ETHREX_RPC_URL, "ethrex_submitPrivilegedFrameTransaction", [raw]);
-    const receipt = await pollReceipt(hash, PRIVILEGED_RECEIPT_POLL_ATTEMPTS_MAX);
-    if (receipt !== null) {
-      assertFramesSucceeded(receipt);
-      return receipt;
-    }
-  }
-  throw new E2eError("PRIVILEGED_NOT_INCLUDED", hash);
 }
 
 async function stakeOf(account) {
@@ -243,31 +221,24 @@ async function main() {
   const publicKeyHex = bytesToHex(publicKey);
   log("FAEST public key", publicKeyHex);
 
-  const account = await createAccount(publicKeyHex, ACCOUNT_FUNDING);
-  log("FaestAccount created", { account, balance: formatEther(await publicClient.getBalance({ address: account })) });
-
-  const stakeTx = await buildSignedTx({ account, secretKey, frames: selfPayFrames(stakeData(), STAKE_SENDER_EXECUTION_GAS, STAKE_SENDER_STATE_GAS) });
-  if (!verify(publicKey, hexToBytes(stakeTx.sigHash), hexToBytes(stakeTx.tx.signatures[0].signature))) throw new E2eError("LOCAL_VERIFY_FAILED", stakeTx.sigHash);
-  const stakeReceipt = await submitPrivileged(stakeTx.tx);
-  log("account staked (bootstrap via ethrex_submitPrivilegedFrameTransaction)", { ...summarize(stakeReceipt), deposit: await stakeOf(account) });
+  const account = await createAccount(publicKeyHex, accountStake + ACCOUNT_FUNDING);
+  log("FaestAccount created and staked by the factory", {
+    account, balance: formatEther(await publicClient.getBalance({ address: account })), deposit: await stakeOf(account),
+  });
 
   const recipient = privateKeyToAccount(generatePrivateKey()).address;
   const transfer = await buildSignedTx({
     account, secretKey,
     frames: selfPayFrames(executeData(recipient, TRANSFER_VALUE, "0x"), TRANSFER_SENDER_EXECUTION_GAS, TRANSFER_SENDER_STATE_GAS),
   });
+  if (!verify(publicKey, hexToBytes(transfer.sigHash), hexToBytes(transfer.tx.signatures[0].signature))) throw new E2eError("LOCAL_VERIFY_FAILED", transfer.sigHash);
   log("self-paid FAEST frame tx", { hash: txHash(profile, transfer.tx), sigHash: transfer.sigHash, signatureBytes: SIGNATURE_LENGTH_BYTES, recipient });
   await sendThroughSidecar("self-paid", transfer.tx, { recipient, account });
 
   const sponsoredKeys = keygen();
-  const sponsoredAccount = await createAccount(bytesToHex(sponsoredKeys.publicKey), SPONSORED_ACCOUNT_STAKE);
-  const sponsoredStake = await buildSignedTx({
-    account: sponsoredAccount, secretKey: sponsoredKeys.secretKey,
-    frames: sponsoredFrames(stakeData(), STAKE_SENDER_EXECUTION_GAS, STAKE_SENDER_STATE_GAS),
-  });
-  const sponsoredStakeReceipt = await submitPrivileged(sponsoredStake.tx);
-  log("sponsored account staked with its whole balance, gas paid by SponsorPaymaster", {
-    ...summarize(sponsoredStakeReceipt), deposit: await stakeOf(sponsoredAccount),
+  const sponsoredAccount = await createAccount(bytesToHex(sponsoredKeys.publicKey), accountStake);
+  log("sponsored FaestAccount created and staked by the factory with its whole value", {
+    account: sponsoredAccount, deposit: await stakeOf(sponsoredAccount),
     balance: formatEther(await publicClient.getBalance({ address: sponsoredAccount })),
   });
 

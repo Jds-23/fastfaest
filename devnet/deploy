@@ -12,6 +12,7 @@ PAYMASTER_MAX_TRANSACTION_COST_WEI="10000000000000000"
 PAYMASTER_FUNDING_WEI="1000000000000000000"
 PAYMASTER_STAKE="1ether"
 UNSTAKE_DELAY_SECONDS="86400"
+ACCOUNT_STAKE_WEI="1000000000000000000"
 BROADCAST_FILE="$CONTRACTS_DIR/broadcast/Deploy.s.sol/$CHAIN_ID/run-latest.json"
 
 DEPLOYER="$(cast wallet address "$DEPLOYER_PRIVATE_KEY")"
@@ -30,6 +31,8 @@ fi
   PAYMASTER_MAX_TRANSACTION_COST_WEI="$PAYMASTER_MAX_TRANSACTION_COST_WEI" \
   PAYMASTER_FUNDING_WEI="$PAYMASTER_FUNDING_WEI" \
   STAKING_REGISTRY="$STAKING_REGISTRY" \
+  UNSTAKE_DELAY_SECONDS="$UNSTAKE_DELAY_SECONDS" \
+  ACCOUNT_STAKE_WEI="$ACCOUNT_STAKE_WEI" \
   forge script script/Deploy.s.sol --tc Deploy --rpc-url "$RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY" \
     --broadcast --skip-simulation --slow)
 
@@ -48,7 +51,8 @@ PAYMASTER_DEPOSIT="$(cast call --rpc-url "$RPC_URL" "$STAKING_REGISTRY" "getDepo
 
 jq -n --arg factory "$FACTORY" --arg paymaster "$PAYMASTER" --arg registry "$STAKING_REGISTRY" \
   --arg deployer "$DEPLOYER" --argjson chainId "$CHAIN_ID" \
-  '{chainId: $chainId, deployer: $deployer, stakingRegistry: $registry, faestAccountFactory: $factory, sponsorPaymaster: $paymaster}' \
+  --arg accountStake "$ACCOUNT_STAKE_WEI" --argjson unstakeDelaySec "$UNSTAKE_DELAY_SECONDS" \
+  '{chainId: $chainId, deployer: $deployer, stakingRegistry: $registry, faestAccountFactory: $factory, sponsorPaymaster: $paymaster, accountStake: $accountStake, unstakeDelaySec: $unstakeDelaySec}' \
   > "$ADDRESSES_FILE"
 cat "$ADDRESSES_FILE"
 echo "paymaster deposit (stake, unstakeDelaySec, withdrawTime): $PAYMASTER_DEPOSIT"
