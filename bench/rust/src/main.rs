@@ -1,35 +1,20 @@
 use std::fs;
 use std::hint::black_box;
 use std::path::PathBuf;
-use std::time::Instant;
 
 use fastfaest::rand_core::UnwrapErr;
 use fastfaest::{RANDOMNESS_LENGTH_BYTES, SIGNATURE_LENGTH_BYTES};
 use getrandom::SysRng;
 
+mod timing;
+
+use timing::median_microseconds;
+
 const KEYGEN_RUNS: usize = 1001;
 const SIGN_RUNS: usize = 101;
 const VERIFY_RUNS: usize = 101;
-const WARMUP_RUNS: usize = 5;
 const MESSAGE_LENGTH_BYTES: usize = 32;
 const MESSAGE_BYTE: u8 = 0x5a;
-const MICROSECONDS_PER_SECOND: f64 = 1_000_000.0;
-
-fn median_microseconds(runs: usize, mut operation: impl FnMut()) -> f64 {
-    assert!(runs % 2 == 1);
-    for _ in 0..WARMUP_RUNS {
-        operation();
-    }
-    let mut samples = Vec::with_capacity(runs);
-    for _ in 0..runs {
-        let start = Instant::now();
-        operation();
-        samples.push(start.elapsed().as_secs_f64() * MICROSECONDS_PER_SECOND);
-    }
-    samples.sort_by(f64::total_cmp);
-    assert_eq!(samples.len(), runs);
-    samples[runs / 2]
-}
 
 fn main() {
     let mut rng = UnwrapErr(SysRng);

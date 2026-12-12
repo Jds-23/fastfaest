@@ -6,7 +6,9 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+default-run = "fastfaest-bench"
 
 [dependencies]
 fastfaest = { path = "../../bindings/rust/fastfaest" }
 getrandom = { version = "=0.4.3", features = ["sys_rng"] }
+slh-dsa = "=0.2.0"

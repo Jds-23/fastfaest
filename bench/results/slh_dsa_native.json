@@ -1,0 +1,13 @@
+{
+ "implementation": "Rust slh-dsa 0.2.0",
+ "parameter_set": "SLH-DSA-SHA2-128s",
+ "os": "macos",
+ "arch": "aarch64",
+ "message_bytes": 32,
+ "keygen_runs": 11,
+ "sign_runs": 11,
+ "verify_runs": 101,
+ "keygen_us_median": 11908.6,
+ "sign_us_median": 75375.8,
+ "verify_us_median": 77.8
+}
