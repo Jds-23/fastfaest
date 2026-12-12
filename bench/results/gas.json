@@ -1,0 +1,124 @@
+{
+ "library_commit": "debdc91a1c27",
+ "date": "2026-12-12",
+ "forge": "1.9.0",
+ "solc": "0.8.38",
+ "evm": "osaka",
+ "transaction_gas_limit": 16777216,
+ "results": [
+  {
+   "verifier": "Core",
+   "parameter_set": "FAEST-EM-128f",
+   "verify_gas_median": 384957319,
+   "verify_gas_min": 384937283,
+   "verify_gas_max": 385012376,
+   "signatures": 4,
+   "calldata_gas": 81880
+  },
+  {
+   "verifier": "Reference",
+   "parameter_set": "FAEST-EM-128f",
+   "verify_gas_median": 679349729,
+   "verify_gas_min": 679330031,
+   "verify_gas_max": 679420498,
+   "signatures": 4,
+   "calldata_gas": 81880
+  }
+ ],
+ "phases": [
+  {
+   "phase": "AES tables and constants",
+   "gas": 1135055
+  },
+  {
+   "phase": "mu and IV (SHAKE)",
+   "gas": 160463
+  },
+  {
+   "phase": "challenge decode, key reconstruction",
+   "gas": 1296405
+  },
+  {
+   "phase": "GGM tree expansion (AES)",
+   "gas": 42837243
+  },
+  {
+   "phase": "leaf commitments and VOLE (AES, SHAKE)",
+   "gas": 303733062
+  },
+  {
+   "phase": "h_com and chall_1 (SHAKE)",
+   "gas": 1553072
+  },
+  {
+   "phase": "VOLE hash and chall_2 (GF(2^128), SHAKE)",
+   "gas": 9578455
+  },
+  {
+   "phase": "VOLE to field (transpose)",
+   "gas": 1607018
+  },
+  {
+   "phase": "AES constraints (GF(2^128))",
+   "gas": 22982701
+  },
+  {
+   "phase": "chall_3 and comparison (SHAKE)",
+   "gas": 79357
+  }
+ ],
+ "primitives": [
+  {
+   "primitive": "Keccak-f[1600]",
+   "function": "keccakF1600",
+   "calls": 631,
+   "gas": 47261900,
+   "gas_per_call": 74900
+  },
+  {
+   "primitive": "AES-128 key expansion",
+   "function": "aesExpand",
+   "calls": 6006,
+   "gas": 13147134,
+   "gas_per_call": 2189
+  },
+  {
+   "primitive": "AES-128 round-1 precompute",
+   "function": "aesPartial",
+   "calls": 9061,
+   "gas": 4412707,
+   "gas_per_call": 487
+  },
+  {
+   "primitive": "AES-128 block",
+   "function": "aesFinish",
+   "calls": 45626,
+   "gas": 243597214,
+   "gas_per_call": 5339
+  },
+  {
+   "primitive": "GF(2^128) multiply",
+   "function": "gmul",
+   "calls": 11892,
+   "gas": 24794820,
+   "gas_per_call": 2085
+  },
+  {
+   "primitive": "GF(2^64) multiply",
+   "function": "gmul64",
+   "calls": 2560,
+   "gas": 3412480,
+   "gas_per_call": 1333
+  }
+ ],
+ "comparison": {
+  "parameter_set": "SLH-DSA-SHA2-128s",
+  "implementation": "fastslhdsa",
+  "compiler": "solc",
+  "verify_gas_median": 675926,
+  "calldata_gas": 127144,
+  "signature_bytes": 7856,
+  "public_key_bytes": 32,
+  "source": "https://github.com/gakonst/fastslhdsa/blob/9cdf08ce7e8a/bench/results/gas.json"
+ }
+}

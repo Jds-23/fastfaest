@@ -1,0 +1,15 @@
+{
+ "implementation": "WebAssembly (Node.js)",
+ "parameter_set": "FAEST-EM-128f",
+ "node": "v23.11.1",
+ "os": "darwin",
+ "arch": "arm64",
+ "cpu": "Apple M3 Pro",
+ "message_bytes": 32,
+ "keygen_runs": 1001,
+ "sign_runs": 101,
+ "verify_runs": 101,
+ "keygen_us_median": 3.1,
+ "sign_us_median": 25048.3,
+ "verify_us_median": 11933.1
+}

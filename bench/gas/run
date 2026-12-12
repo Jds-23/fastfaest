@@ -1,0 +1,249 @@
+#!/usr/bin/env -S python3 -I
+import argparse
+import datetime
+import json
+import os
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+PARAMETER_SET = "FAEST-EM-128f"
+TRANSACTION_GAS_LIMIT = 16777216
+TRANSACTION_BASE_GAS = 21000
+CALLDATA_ZERO_BYTE_GAS = 4
+CALLDATA_NONZERO_BYTE_GAS = 16
+CALLDATA_NONZERO_BYTE_TOKENS = 4
+CALLDATA_FLOOR_GAS_PER_TOKEN = 10
+SIGNATURE_BYTES = 5060
+PUBLIC_KEY_BYTES = 32
+COMPARISON = {
+    "parameter_set": "SLH-DSA-SHA2-128s",
+    "implementation": "fastslhdsa",
+    "compiler": "solc",
+    "verify_gas_median": 675926,
+    "calldata_gas": 127144,
+    "signature_bytes": 7856,
+    "public_key_bytes": 32,
+    "source": "https://github.com/gakonst/fastslhdsa/blob/9cdf08ce7e8a/bench/results/gas.json",
+}
+PHASE_MARKS = (
+    ("verifyFaest", "buildTables(base)", "before"),
+    ("verifyFaest", "let sponge := add(base, SPONGE_OFFSET)", "before"),
+    ("verifyFaest", "decodeChallenge(base, signatureOffset)", "before"),
+    ("verifyFaest", "expandTree(base, iv)", "before"),
+    ("verifyFaest", "let q := add(base, Q_OFFSET)", "before"),
+    ("verifyFaest", "absorbMemory(sponge, add(base, TREE_HASHES_OFFSET), mul(TAU, COMMITMENT_BYTES))", "before"),
+    ("verifyFaest", "challenge2(base, signatureOffset)", "before"),
+    ("verifyFaest", "let a0 := aesVerify(base, publicKeyOffset, signatureOffset)", "before"),
+    ("aesVerify", "let qStar :=", "before"),
+    ("verifyFaest", "absorbMemory(sponge, add(base, CHALLENGE_2_OFFSET), CHALLENGE_2_BYTES)", "before"),
+    ("verify", "valid := verifyFaest(base, publicKey.offset, message, signature.offset)", "after"),
+)
+PHASES = (
+    "AES tables and constants",
+    "mu and IV (SHAKE)",
+    "challenge decode, key reconstruction",
+    "GGM tree expansion (AES)",
+    "leaf commitments and VOLE (AES, SHAKE)",
+    "h_com and chall_1 (SHAKE)",
+    "VOLE hash and chall_2 (GF(2^128), SHAKE)",
+    "VOLE to field (transpose)",
+    "AES constraints (GF(2^128))",
+    "chall_3 and comparison (SHAKE)",
+)
+PRIMITIVES = (
+    ("keccakF1600", "Keccak-f[1600]"),
+    ("aesExpand", "AES-128 key expansion"),
+    ("aesPartial", "AES-128 round-1 precompute"),
+    ("aesFinish", "AES-128 block"),
+    ("gmul", "GF(2^128) multiply"),
+    ("gmul64", "GF(2^64) multiply"),
+)
+SLOTS_PER_PRIMITIVE = 2
+PURE_SIGNATURE = "        internal\n        pure\n        returns (bool valid)"
+STATEFUL_SIGNATURE = "        internal\n        returns (bool valid)"
+YUL_FUNCTION = re.compile(r"^(\s*)function (\w+)\(([^)]*)\)(?: -> (\w+))? \{$")
+
+
+def forge_version(forge):
+    first = subprocess.run([forge, "--version"], capture_output=True, text=True, check=True).stdout.splitlines()[0]
+    return first.split("Version:", 1)[1].strip()
+
+
+def rename(source, name):
+    old = "library FAESTCore {"
+    assert source.count(old) == 1, "bench/gas: FAESTCore library header not found"
+    assert source.count(PURE_SIGNATURE) == 1, "bench/gas: FAESTCore.verify signature not found"
+    return source.replace(old, "library %s {" % name).replace(PURE_SIGNATURE, STATEFUL_SIGNATURE)
+
+
+def function_start(lines, name):
+    starts = [index for index, line in enumerate(lines) if re.match(r"^\s*function %s\(" % name, line)]
+    assert len(starts) == 1, "bench/gas: function %s found %d times" % (name, len(starts))
+    return starts[0]
+
+
+def phases_source(source):
+    lines = rename(source, "FAESTCorePhases").split("\n")
+    for mark, (function, anchor, position) in reversed(list(enumerate(PHASE_MARKS))):
+        start = function_start(lines, function)
+        found = [index for index in range(start, len(lines)) if lines[index].strip() == anchor]
+        assert found, "bench/gas: anchor %r not found in %s" % (anchor, function)
+        index = found[0]
+        indent = lines[index][: len(lines[index]) - len(lines[index].lstrip())]
+        lines.insert(index if position == "before" else index + 1, "%ststore(%d, gas())" % (indent, mark))
+    return "\n".join(lines)
+
+
+def profile_source(source):
+    lines = rename(source, "FAESTCoreProfile").split("\n")
+    for primitive, (name, _) in enumerate(PRIMITIVES):
+        start = function_start(lines, name)
+        match = YUL_FUNCTION.match(lines[start])
+        assert match, "bench/gas: unexpected signature of %s" % name
+        indent, _, parameters, result = match.groups()
+        inner = name + "Profiled"
+        lines[start] = lines[start].replace("function %s(" % name, "function %s(" % inner, 1)
+        call = "%s(%s)" % (inner, parameters)
+        gas_slot = primitive * SLOTS_PER_PRIMITIVE
+        calls_slot = gas_slot + 1
+        body = "%s := %s" % (result, call) if result else call
+        header = "function %s(%s)%s {" % (name, parameters, " -> %s" % result if result else "")
+        wrapper = [
+            indent + header,
+            indent + "    let profileStart := gas()",
+            indent + "    " + body,
+            indent + "    tstore(%d, add(tload(%d), sub(profileStart, gas())))" % (gas_slot, gas_slot),
+            indent + "    tstore(%d, add(tload(%d), 1))" % (calls_slot, calls_slot),
+            indent + "}",
+            "",
+        ]
+        lines[start:start] = wrapper
+    return "\n".join(lines)
+
+
+def run_forge(forge):
+    source = (ROOT / "solidity" / "src" / "FAESTCore.sol").read_text()
+    with tempfile.TemporaryDirectory(prefix="fastfaest-gas-") as directory:
+        copy = Path(directory) / "solidity"
+        shutil.copytree(ROOT / "solidity", copy, ignore=shutil.ignore_patterns("out", "cache", "broadcast", "snapshots"))
+        os.symlink(ROOT / "vectors", Path(directory) / "vectors")
+        (copy / "script" / "FAESTCorePhases.sol").write_text(phases_source(source))
+        (copy / "script" / "FAESTCoreProfile.sol").write_text(profile_source(source))
+        shutil.copy(ROOT / "bench" / "gas" / "Gas.s.sol", copy / "script" / "Gas.s.sol")
+        command = [forge, "script", "script/Gas.s.sol", "--tc", "Gas"]
+        print("bench/gas: %s" % " ".join(command), file=sys.stderr)
+        output = subprocess.run(command, cwd=copy, capture_output=True, text=True)
+        if output.returncode != 0:
+            sys.stderr.write(output.stdout + output.stderr)
+            raise SystemExit("bench/gas: forge script failed")
+    records = {}
+    for line in output.stdout.splitlines():
+        words = line.split()
+        if len(words) == 4 and words[0] == "gas":
+            records.setdefault(words[1], {})[int(words[2])] = int(words[3])
+    return records
+
+
+def ordered(records, key):
+    values = records[key]
+    assert sorted(values) == list(range(len(values))), "bench/gas: %s records are not contiguous" % key
+    return [values[index] for index in range(len(values))]
+
+
+def summary(name, values, calldata_gas):
+    return {
+        "verifier": name,
+        "parameter_set": PARAMETER_SET,
+        "verify_gas_median": int(statistics.median(values)),
+        "verify_gas_min": min(values),
+        "verify_gas_max": max(values),
+        "signatures": len(values),
+        "calldata_gas": calldata_gas,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Gas of the Solidity verifiers: bench/results/gas.json, solidity/snapshots/verify_EM-128f.json")
+    parser.add_argument("--forge", default=shutil.which("forge") or "forge")
+    arguments = parser.parse_args()
+    commit = subprocess.run(["git", "rev-parse", "--short=12", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    settings = (ROOT / "solidity" / "foundry.toml").read_text()
+    solc = [line.split("=", 1)[1].strip().strip('"') for line in settings.splitlines() if line.startswith("solc_version")]
+    assert len(solc) == 1, "bench/gas: no solc_version in solidity/foundry.toml"
+    records = run_forge(arguments.forge)
+    reference = ordered(records, "reference")
+    core = ordered(records, "core")
+    assert len(reference) == len(core), "bench/gas: fixture counts differ"
+    marks = ordered(records, "mark")
+    assert len(marks) == len(PHASES) + 1, "bench/gas: phase marks"
+    phases = [{"phase": name, "gas": marks[index] - marks[index + 1]} for index, name in enumerate(PHASES)]
+    slots = ordered(records, "profile")
+    assert len(slots) == len(PRIMITIVES) * SLOTS_PER_PRIMITIVE, "bench/gas: profile slots"
+    primitives = []
+    for index, (name, label) in enumerate(PRIMITIVES):
+        gas = slots[index * SLOTS_PER_PRIMITIVE]
+        calls = slots[index * SLOTS_PER_PRIMITIVE + 1]
+        assert calls > 0, "bench/gas: %s never called" % name
+        primitives.append({"primitive": label, "function": name, "calls": calls, "gas": gas, "gas_per_call": gas // calls})
+    zero = records["calldata_zero_bytes"][0]
+    nonzero = records["calldata_nonzero_bytes"][0]
+    calldata = {
+        "zero_bytes": zero,
+        "nonzero_bytes": nonzero,
+        "eip2028_gas": zero * CALLDATA_ZERO_BYTE_GAS + nonzero * CALLDATA_NONZERO_BYTE_GAS,
+        "eip7623_floor_gas": TRANSACTION_BASE_GAS + CALLDATA_FLOOR_GAS_PER_TOKEN * (zero + CALLDATA_NONZERO_BYTE_TOKENS * nonzero),
+    }
+    environment = {
+        "library_commit": commit,
+        "date": datetime.date.today().isoformat(),
+        "forge": forge_version(arguments.forge),
+        "solc": solc[0],
+        "evm": "osaka",
+        "transaction_gas_limit": TRANSACTION_GAS_LIMIT,
+    }
+    snapshot = dict(environment)
+    snapshot.update({
+        "parameter_set": PARAMETER_SET,
+        "public_key_bytes": PUBLIC_KEY_BYTES,
+        "signature_bytes": SIGNATURE_BYTES,
+        "reference": reference,
+        "core": core,
+        "phases_fixture": 0,
+        "phases_total": marks[0] - marks[-1],
+        "phases": phases,
+        "primitives": primitives,
+        "calldata": calldata,
+    })
+    snapshots = ROOT / "solidity" / "snapshots"
+    snapshots.mkdir(exist_ok=True)
+    (snapshots / "verify_EM-128f.json").write_text(json.dumps(snapshot, indent=1) + "\n")
+    document = dict(environment)
+    document.update({
+        "results": [summary("Core", core, calldata["eip2028_gas"]), summary("Reference", reference, calldata["eip2028_gas"])],
+        "phases": phases,
+        "primitives": primitives,
+        "comparison": COMPARISON,
+    })
+    results = ROOT / "bench" / "results"
+    results.mkdir(parents=True, exist_ok=True)
+    (results / "gas.json").write_text(json.dumps(document, indent=1) + "\n")
+    for row in document["results"]:
+        print("%s %s: median %d gas over %d fixtures (%.1fx the EIP-7825 cap)" % (
+            PARAMETER_SET, row["verifier"], row["verify_gas_median"], row["signatures"],
+            row["verify_gas_median"] / TRANSACTION_GAS_LIMIT))
+    for phase in phases:
+        print("  %-42s %12d" % (phase["phase"], phase["gas"]))
+    for primitive in primitives:
+        print("  %-28s %7d calls %12d gas %8d per call" % (primitive["primitive"], primitive["calls"], primitive["gas"], primitive["gas_per_call"]))
+    print("calldata: %d gas (EIP-2028), floor %d (EIP-7623)" % (calldata["eip2028_gas"], calldata["eip7623_floor_gas"]))
+    print("bench/gas: wrote solidity/snapshots/verify_EM-128f.json and bench/results/gas.json", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

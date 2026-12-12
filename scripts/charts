@@ -1,0 +1,242 @@
+#!/usr/bin/env -S python3 -I
+import json
+import math
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+RESULTS = ROOT / "bench" / "results"
+CHARTS = ROOT / "docs" / "charts"
+
+WIDTH = 880
+PADDING = 24
+CARD_RADIUS = 16
+FONT = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif"
+TITLE_SIZE = 16
+TITLE_LINE = 22
+LABEL_SIZE = 12
+LABEL_LINE = 16
+CHARACTER_WIDTH_EM = 0.58
+LABEL_GAP = 12
+VALUE_GAP = 6
+VALUE_COLUMN = 84
+BAR_HEIGHT = 16
+BAR_GAP = 4
+ROW_GAP = 14
+BAR_RADIUS = 3
+TICK_GAP = 18
+LEGEND_GAP = 16
+SWATCH = 8
+SWATCH_RADIUS = 2
+SWATCH_GAP = 6
+GRID_DASH = "2 4"
+REFERENCE_DASH = "6 4"
+LINEAR_INTERVALS = 4
+DECADE = 10
+NICE_FACTORS = (1, 2, 2.5, 5, 10)
+THOUSAND = 1000
+MILLION = 1000000
+BILLION = 1000000000
+
+THEMES = {
+    "light": {
+        "card": "#fff", "edge": "#00000014", "primary": "#000", "secondary": "#0000008f",
+        "tertiary": "#00000066", "grid": "#00000014",
+        "blue": "#4471ed", "cyan": "#00aacb", "violet": "#7e59e4", "magenta": "#cc055b", "olive": "#95b226",
+    },
+    "dark": {
+        "card": "#1a1a1a", "edge": "#ffffff14", "primary": "#fff", "secondary": "#ffffffa3",
+        "tertiary": "#ffffff85", "grid": "#ffffff14",
+        "blue": "#7498fb", "cyan": "#48cce6", "violet": "#9877f1", "magenta": "#e54088", "olive": "#c4dc65",
+    },
+}
+
+
+def text_width(text, size):
+    return len(text) * size * CHARACTER_WIDTH_EM
+
+
+def escape(text):
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def number(value):
+    text = "%.2f" % value
+    return text.rstrip("0").rstrip(".")
+
+
+def gas_text(value):
+    for divisor, suffix in ((BILLION, "B"), (MILLION, "M"), (THOUSAND, "k")):
+        if value >= divisor:
+            return ("%.1f" % (value / divisor)).replace(".0", "") + suffix
+    return "%d" % value
+
+
+def time_text(microseconds):
+    if microseconds >= THOUSAND:
+        return ("%.2f" % (microseconds / THOUSAND)).rstrip("0").rstrip(".") + " ms"
+    return ("%.1f" % microseconds).replace(".0", "") + " µs"
+
+
+class LogScale:
+    def __init__(self, values):
+        assert min(values) > 0, "charts: log scale needs positive values"
+        self.low = DECADE ** math.floor(math.log10(min(values)))
+        self.high = DECADE ** math.ceil(math.log10(max(values)))
+        exponents = range(round(math.log10(self.low)), round(math.log10(self.high)) + 1)
+        self.ticks = [DECADE ** exponent for exponent in exponents]
+
+    def origin(self):
+        return self.low
+
+    def fraction(self, value):
+        return (math.log10(value) - math.log10(self.low)) / (math.log10(self.high) - math.log10(self.low))
+
+
+class LinearScale:
+    def __init__(self, values):
+        target = max(values) / LINEAR_INTERVALS
+        power = DECADE ** math.floor(math.log10(target))
+        step = next(factor * power for factor in NICE_FACTORS if factor * power >= target)
+        intervals = math.ceil(max(values) / step)
+        self.high = step * intervals
+        self.ticks = [step * index for index in range(intervals + 1)]
+
+    def origin(self):
+        return 0
+
+    def fraction(self, value):
+        return value / self.high
+
+
+class Svg:
+    def __init__(self, theme):
+        self.theme = THEMES[theme]
+        self.parts = []
+
+    def text(self, x, y, content, color, anchor="start", strong=False, size=LABEL_SIZE):
+        attributes = 'x="%s" y="%s" fill="%s" font-size="%d"' % (number(x), number(y), self.theme[color], size)
+        if strong:
+            attributes += ' font-weight="500"'
+        if anchor != "start":
+            attributes += ' text-anchor="%s"' % anchor
+        self.parts.append("<text %s>%s</text>" % (attributes, escape(content)))
+
+    def rect(self, x, y, width, height, color, radius=0):
+        corner = ' rx="%s"' % number(radius) if radius else ""
+        self.parts.append('<rect x="%s" y="%s" width="%s" height="%s"%s fill="%s"/>' % (
+            number(x), number(y), number(width), number(height), corner, self.theme[color]))
+
+    def line(self, x1, y1, x2, y2, color, dash=None):
+        extra = ' stroke-dasharray="%s"' % dash if dash else ""
+        self.parts.append('<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="1"%s/>' % (
+            number(x1), number(y1), number(x2), number(y2), self.theme[color], extra))
+
+    def document(self, height, title):
+        head = ('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" role="img" '
+                'aria-label="%s" font-family="%s">' % (WIDTH, height, WIDTH, height, escape(title), FONT))
+        card = '<rect x="0.5" y="0.5" width="%d" height="%d" rx="%d" fill="%s" stroke="%s"/>' % (
+            WIDTH - 1, height - 1, CARD_RADIUS, self.theme["card"], self.theme["edge"])
+        return "\n".join([head, "<title>%s</title>" % escape(title), card] + self.parts + ["</svg>"]) + "\n"
+
+
+class Chart:
+    def __init__(self, name, title, subtitle, rows, scale, tick_format, legend=(), reference=None):
+        self.name, self.title, self.subtitle = name, title, subtitle
+        self.rows, self.scale, self.tick_format = rows, scale, tick_format
+        self.legend, self.reference = legend, reference
+
+    def render(self, theme):
+        svg = Svg(theme)
+        svg.text(PADDING, PADDING + TITLE_SIZE, self.title, "primary", strong=True, size=TITLE_SIZE)
+        svg.text(PADDING, PADDING + TITLE_LINE + LABEL_SIZE, self.subtitle, "secondary")
+        top = PADDING + TITLE_LINE + LABEL_LINE + LEGEND_GAP
+        if self.legend:
+            x = PADDING
+            for name, color in self.legend:
+                svg.rect(x, top + LABEL_SIZE - SWATCH, SWATCH, SWATCH, color, SWATCH_RADIUS)
+                svg.text(x + SWATCH + SWATCH_GAP, top + LABEL_SIZE, name, "secondary")
+                x += SWATCH + SWATCH_GAP + text_width(name, LABEL_SIZE) + LEGEND_GAP
+            top += LABEL_LINE + LEGEND_GAP
+        label_width = max(text_width(label, LABEL_SIZE) for label, _ in self.rows)
+        plot_left = PADDING + label_width + LABEL_GAP
+        plot_right = WIDTH - PADDING - VALUE_COLUMN
+
+        def x_of(value):
+            return plot_left + self.scale.fraction(value) * (plot_right - plot_left)
+
+        if self.reference:
+            top += LABEL_LINE
+        y = top
+        for label, bars in self.rows:
+            height = len(bars) * BAR_HEIGHT + (len(bars) - 1) * BAR_GAP
+            svg.text(plot_left - LABEL_GAP, y + height / 2 + LABEL_SIZE / 3, label, "primary", anchor="end")
+            for value, color, value_label in bars:
+                start = x_of(self.scale.origin())
+                svg.rect(start, y, max(x_of(value) - start, 1), BAR_HEIGHT, color, BAR_RADIUS)
+                svg.text(x_of(value) + VALUE_GAP, y + BAR_HEIGHT / 2 + LABEL_SIZE / 3, value_label, "secondary")
+                y += BAR_HEIGHT + BAR_GAP
+            y += ROW_GAP - BAR_GAP
+        bottom = y - ROW_GAP + BAR_GAP
+        for tick in self.scale.ticks:
+            svg.line(x_of(tick), top, x_of(tick), bottom, "grid", dash=GRID_DASH)
+            svg.text(x_of(tick), bottom + TICK_GAP, self.tick_format(tick), "tertiary", anchor="middle")
+        if self.reference:
+            value, label = self.reference
+            svg.line(x_of(value), top - LABEL_LINE / 2, x_of(value), bottom, "magenta", dash=REFERENCE_DASH)
+            svg.text(x_of(value) + VALUE_GAP, top - LABEL_LINE / 2 + LABEL_SIZE / 3, label, "magenta")
+        return svg.document(int(math.ceil(bottom + TICK_GAP + PADDING)), self.title)
+
+
+def read(name):
+    return json.loads((RESULTS / name).read_text())
+
+
+def gas_chart(gas):
+    results = {row["verifier"]: row for row in gas["results"]}
+    comparison = gas["comparison"]
+    core = results["Core"]["verify_gas_median"]
+    reference = results["Reference"]["verify_gas_median"]
+    slh = comparison["verify_gas_median"]
+    limit = gas["transaction_gas_limit"]
+    rows = [
+        ("FAEST-EM-128f, Core", [(core, "blue", gas_text(core))]),
+        ("FAEST-EM-128f, Reference", [(reference, "violet", gas_text(reference))]),
+        ("SLH-DSA-SHA2-128s (fastslhdsa)", [(slh, "cyan", gas_text(slh))]),
+    ]
+    subtitle = "Median verify gas, log scale, solc %s, EVM %s; dashed: EIP-7825 per-transaction cap" % (gas["solc"], gas["evm"])
+    return Chart("gas", "Gas of on-chain verification", subtitle, rows, LogScale([core, reference, slh, limit]),
+                 gas_text, reference=(limit, "EIP-7825 cap %s" % gas_text(limit)))
+
+
+def phases_chart(gas):
+    rows = [(phase["phase"], [(phase["gas"], "blue", gas_text(phase["gas"]))]) for phase in gas["phases"]]
+    total = sum(phase["gas"] for phase in gas["phases"])
+    subtitle = "FAESTCore, fixture 0, %s gas across the phases of verification (linear scale)" % gas_text(total)
+    return Chart("phases", "Core verifier gas by phase", subtitle, rows,
+                 LinearScale([phase["gas"] for phase in gas["phases"]]), gas_text)
+
+
+def timings_chart(native, wasm):
+    rows = []
+    operations = (("keygen_us_median", "Key generation"), ("sign_us_median", "Signing"), ("verify_us_median", "Verification"))
+    for key, label in operations:
+        rows.append((label, [(native[key], "blue", time_text(native[key])), (wasm[key], "violet", time_text(wasm[key]))]))
+    values = [native[key] for key, _ in operations] + [wasm[key] for key, _ in operations]
+    subtitle = "FAEST-EM-128f, %s, median, log scale; Node.js %s" % (wasm["cpu"], wasm["node"])
+    legend = (("Rust (native)", "blue"), ("WebAssembly in Node.js", "violet"))
+    return Chart("timings", "Native and WebAssembly timings", subtitle, rows, LogScale(values), time_text, legend)
+
+
+def main():
+    gas = read("gas.json")
+    charts = [gas_chart(gas), phases_chart(gas), timings_chart(read("native.json"), read("wasm.json"))]
+    CHARTS.mkdir(parents=True, exist_ok=True)
+    for chart in charts:
+        for theme in THEMES:
+            path = CHARTS / ("%s-%s.svg" % (chart.name, theme))
+            path.write_text(chart.render(theme))
+            print("charts: wrote %s" % path.relative_to(ROOT))
+
+
+if __name__ == "__main__":
+    main()

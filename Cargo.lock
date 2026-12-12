@@ -169,6 +169,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fastfaest-bench"
+version = "0.1.0"
+dependencies = [
+ "fastfaest",
+ "getrandom",
+]
+
+[[package]]
 name = "fastfaest-wasm"
 version = "0.1.0"
 dependencies = [

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["bindings/rust/fastfaest", "bindings/node"]
+members = ["bindings/rust/fastfaest", "bindings/node", "bench/rust"]
 
 [workspace.package]
 version = "0.1.0"

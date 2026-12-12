@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="216" viewBox="0 0 880 216" role="img" aria-label="Gas of on-chain verification" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif">
+<title>Gas of on-chain verification</title>
+<rect x="0.5" y="0.5" width="879" height="215" rx="16" fill="#1a1a1a" stroke="#ffffff14"/>
+<text x="24" y="40" fill="#fff" font-size="16" font-weight="500">Gas of on-chain verification</text>
+<text x="24" y="58" fill="#ffffffa3" font-size="12">Median verify gas, log scale, solc 0.8.38, EVM osaka; dashed: EIP-7825 per-transaction cap</text>
+<text x="232.8" y="106" fill="#fff" font-size="12" text-anchor="end">FAEST-EM-128f, Core</text>
+<rect x="244.8" y="94" width="472.56" height="16" rx="3" fill="#7498fb"/>
+<text x="723.36" y="106" fill="#ffffffa3" font-size="12">385M</text>
+<text x="232.8" y="136" fill="#fff" font-size="12" text-anchor="end">FAEST-EM-128f, Reference</text>
+<rect x="244.8" y="124" width="505.07" height="16" rx="3" fill="#9877f1"/>
+<text x="755.87" y="136" fill="#ffffffa3" font-size="12">679.3M</text>
+<text x="232.8" y="166" fill="#fff" font-size="12" text-anchor="end">SLH-DSA-SHA2-128s (fastslhdsa)</text>
+<rect x="244.8" y="154" width="109.38" height="16" rx="3" fill="#48cce6"/>
+<text x="360.18" y="166" fill="#ffffffa3" font-size="12">675.9k</text>
+<line x1="244.8" y1="94" x2="244.8" y2="174" stroke="#ffffff14" stroke-width="1" stroke-dasharray="2 4"/>
+<text x="244.8" y="192" fill="#ffffff85" font-size="12" text-anchor="middle">100k</text>
+<line x1="376.6" y1="94" x2="376.6" y2="174" stroke="#ffffff14" stroke-width="1" stroke-dasharray="2 4"/>
+<text x="376.6" y="192" fill="#ffffff85" font-size="12" text-anchor="middle">1M</text>
+<line x1="508.4" y1="94" x2="508.4" y2="174" stroke="#ffffff14" stroke-width="1" stroke-dasharray="2 4"/>
+<text x="508.4" y="192" fill="#ffffff85" font-size="12" text-anchor="middle">10M</text>
+<line x1="640.2" y1="94" x2="640.2" y2="174" stroke="#ffffff14" stroke-width="1" stroke-dasharray="2 4"/>
+<text x="640.2" y="192" fill="#ffffff85" font-size="12" text-anchor="middle">100M</text>
+<line x1="772" y1="94" x2="772" y2="174" stroke="#ffffff14" stroke-width="1" stroke-dasharray="2 4"/>
+<text x="772" y="192" fill="#ffffff85" font-size="12" text-anchor="middle">1B</text>
+<line x1="538.02" y1="86" x2="538.02" y2="174" stroke="#e54088" stroke-width="1" stroke-dasharray="6 4"/>
+<text x="544.02" y="90" fill="#e54088" font-size="12">EIP-7825 cap 16.8M</text>
+</svg>
