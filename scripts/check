@@ -37,6 +37,13 @@ echo "== contracts"
     forge build
 )
 
+echo "== sdk"
+(
+    cd sdk
+    npm ci --silent
+    npm run build --silent
+)
+
 echo "== fmt"
 cargo fmt --all --check
 
