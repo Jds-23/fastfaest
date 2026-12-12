@@ -1,9 +1,7 @@
-use fastfaest::rand_core::UnwrapErr;
 use fastfaest::{
-    PUBLIC_KEY_LENGTH_BYTES, RANDOMNESS_LENGTH_BYTES, SECRET_KEY_LENGTH_BYTES,
+    Error, KeyPair, PUBLIC_KEY_LENGTH_BYTES, RANDOMNESS_LENGTH_BYTES, SECRET_KEY_LENGTH_BYTES,
     SIGNATURE_LENGTH_BYTES,
 };
-use getrandom::SysRng;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = publicKeyLengthBytes)]
@@ -26,9 +24,29 @@ pub fn randomness_length_bytes() -> usize {
     RANDOMNESS_LENGTH_BYTES
 }
 
+const KEYGEN_ATTEMPTS_MAX: usize = 64;
+
 #[wasm_bindgen]
-pub fn keygen() -> Vec<u8> {
-    let key_pair = fastfaest::keygen(&mut UnwrapErr(SysRng));
+pub fn keygen() -> Result<Vec<u8>, JsError> {
+    for _ in 0..KEYGEN_ATTEMPTS_MAX {
+        let mut secret_key = [0u8; SECRET_KEY_LENGTH_BYTES];
+        getrandom::fill(&mut secret_key).map_err(|error| JsError::new(&error.to_string()))?;
+        match fastfaest::key_pair_from_secret_key(&secret_key) {
+            Ok(key_pair) => return Ok(key_pair_bytes(&key_pair)),
+            Err(Error::SecretKeyInvalid) => continue,
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Err(JsError::new("keygen attempts exhausted"))
+}
+
+#[wasm_bindgen(js_name = keyPairFromSecretKey)]
+pub fn key_pair_from_secret_key(secret_key: &[u8]) -> Result<Vec<u8>, JsError> {
+    let key_pair = fastfaest::key_pair_from_secret_key(secret_key)?;
+    Ok(key_pair_bytes(&key_pair))
+}
+
+fn key_pair_bytes(key_pair: &KeyPair) -> Vec<u8> {
     let mut keys = Vec::with_capacity(PUBLIC_KEY_LENGTH_BYTES + SECRET_KEY_LENGTH_BYTES);
     keys.extend_from_slice(&key_pair.public_key);
     keys.extend_from_slice(&key_pair.secret_key);

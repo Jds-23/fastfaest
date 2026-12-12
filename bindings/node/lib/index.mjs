@@ -9,9 +9,16 @@ export const SIGNATURE_LENGTH_BYTES = wasm.signatureLengthBytes();
 export const RANDOMNESS_LENGTH_BYTES = wasm.randomnessLengthBytes();
 
 export function keygen() {
-  const keys = wasm.keygen();
+  return splitKeyPair(wasm.keygen());
+}
+
+export function keyPairFromSecretKey(secretKey) {
+  return splitKeyPair(wasm.keyPairFromSecretKey(secretKey));
+}
+
+function splitKeyPair(keys) {
   if (keys.length !== PUBLIC_KEY_LENGTH_BYTES + SECRET_KEY_LENGTH_BYTES) {
-    throw new Error("keygen returned wrong length");
+    throw new Error("key pair has wrong length");
   }
   return {
     publicKey: keys.slice(0, PUBLIC_KEY_LENGTH_BYTES),

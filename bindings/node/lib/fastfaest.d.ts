@@ -9,6 +9,7 @@ export interface KeyPair {
 }
 
 export declare function keygen(): KeyPair;
+export declare function keyPairFromSecretKey(secretKey: Uint8Array): KeyPair;
 export declare function sign(secretKey: Uint8Array, message: Uint8Array): Uint8Array;
 export declare function signWithRandomness(
   secretKey: Uint8Array,
