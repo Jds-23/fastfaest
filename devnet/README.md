@@ -27,8 +27,8 @@ devnet/down --wipe              # stop and delete ./data and addresses.json
 
 `devnet/up` refuses to start over an existing chain: run `devnet/down --wipe` first.
 
-`devnet/e2e` creates a FAEST account through the factory, stakes it in the staking registry,
-then sends a frame transaction `VERIFY(EXECUTION_AND_PAYMENT, 400,000 gas)` +
+`devnet/e2e` creates a FAEST account through the factory, which stakes it in the staking
+registry at creation, then sends a frame transaction `VERIFY(EXECUTION_AND_PAYMENT, 400,000 gas)` +
 `SENDER(execute(recipient, 0.01 ETH))` signed with FAEST (signature entry 0, scheme `ARBITRARY`,
 5,060 bytes). It submits the transaction to ethrex (`eth_sendRawTransaction`, rejected: the
 validation prefix exceeds `MAX_VERIFY_GAS = 100,000`) and to the sidecar
@@ -36,9 +36,9 @@ validation prefix exceeds `MAX_VERIFY_GAS = 100,000`) and to the sidecar
 prints the receipt. It repeats this, as a zero-value call, with a second account that holds
 no ETH and a `SponsorPaymaster` `PAYMENT` frame.
 
-The account's own staking transaction runs the same 400,000-gas `VERIFY` frame before the
-account is staked, so no mempool admits it: `e2e` sends it with
-`ethrex_submitPrivilegedFrameTransaction`, the direct-inclusion path the sidecar itself uses.
+The factory stakes each account at creation from the value forwarded to `createAccount`
+(1 ETH stake, 86,400 s unstake delay), so the account's first FAEST transaction is already
+admitted by the sidecar.
 
 ## Endpoints
 

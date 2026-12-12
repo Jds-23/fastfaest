@@ -387,11 +387,7 @@ first four entries with their signing randomness for the Solidity checks.
 ## Known limitations
 
 Open caveats are tracked as issues:
-<https://github.com/Jds-23/fastfaest/issues>. Among them, a new account's own
-staking transaction runs its 400,000-gas `VERIFY` frame while still unstaked,
-so no mempool admits it and `devnet/e2e` uses ethrex's direct-inclusion
-`ethrex_submitPrivilegedFrameTransaction`
-([#4](https://github.com/Jds-23/fastfaest/issues/4)).
+<https://github.com/Jds-23/fastfaest/issues>.
 
 ## License
 
