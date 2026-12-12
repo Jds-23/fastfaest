@@ -1,0 +1,19 @@
+[profile.default]
+src = "src"
+script = "script"
+out = "out"
+libs = []
+solc_version = "0.8.38"
+evm_version = "osaka"
+optimizer = true
+optimizer_runs = 200
+via_ir = false
+fs_permissions = [{ access = "read", path = "../vectors/fixtures" }]
+gas_limit = "18446744073709551615"
+memory_limit = 1073741824
+
+[fmt]
+line_length = 120
+
+[lint]
+lint_on_build = false
