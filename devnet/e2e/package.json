@@ -1,0 +1,16 @@
+{
+  "name": "faest-devnet-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "e2e": "node run.mjs"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "dependencies": {
+    "@forshtat/hegota-support": "0.0.1",
+    "fastfaest": "file:../../bindings/node",
+    "viem": "^2.57.10"
+  }
+}
