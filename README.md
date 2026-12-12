@@ -192,14 +192,15 @@ Benchmarks, in this repository:
 
 ```sh
 cargo run --release -p fastfaest-bench
+cargo run --release -p fastfaest-bench --bin slh_dsa
 node bench/node/run.mjs
 bench/gas/run
 scripts/charts
 ```
 
-They write `bench/results/native.json`, `wasm.json` and `gas.json` (and
-`solidity/snapshots/verify_EM-128f.json`); `scripts/charts` draws the SVGs in
-`docs/charts/` from them. `node bench/node/run.mjs` needs the built binding;
+They write `bench/results/native.json`, `slh_dsa_native.json`, `wasm.json` and
+`gas.json` (and `solidity/snapshots/verify_EM-128f.json`); `scripts/charts`
+draws the SVGs in `docs/charts/` from them. `node bench/node/run.mjs` needs the built binding;
 `bench/gas/run --forge /path/to/forge` selects a forge binary.
 
 ## Devnet end to end

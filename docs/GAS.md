@@ -127,6 +127,25 @@ range: native verification takes 2.3 ms on one Apple M3 Pro core
 buys about 20 to 50 µs of native work, that is roughly 140,000 to 350,000 gas
 (estimate, not measured).
 
+## SLH-DSA precompile (estimate)
+
+The same rule applied to SLH-DSA-SHA2-128s: native verification takes 77.8 µs
+on the same Apple M3 Pro core with the pure-Rust `slh-dsa` 0.2.0 crate
+(`bench/rust`, `--bin slh_dsa`, median of 101 runs; SHA-256 uses the ARMv8
+SHA2 instructions). At 3,000 gas per 20 to 50 µs that is roughly **4,700 to
+11,700 gas**, against 340,000 for the `FAEST_VERIFY` precompile, 675,926 for
+fastslhdsa's Solidity verifier and the 100,000 `MAX_VERIFY_GAS` of EIP-8141.
+FAEST-EM-128f verification is about 30 times slower natively (2.3 ms).
+
+Calldata goes the other way. The same `verify(publicKey, message, signature)`
+call with a 7,856-byte signature (28 zero bytes in the benchmark's signature)
+is 8,164 bytes (260 zero, 7,904 nonzero), **127,504 gas** under EIP-2028,
+against 81,880 for FAEST's 5,060-byte signature; with a precompile, calldata
+dominates the cost of an SLH-DSA verification.
+
+This is an estimate from one machine and one pure-Rust implementation, not a
+measured gas price.
+
 ## What bitsliced AES might save (estimate)
 
 The AES here is table-based: 16 `mload`s, 16 `byte` extractions and XORs per
