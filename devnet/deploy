@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DEVNET_DIR="$(cd "$(dirname "$0")" && pwd)"
+CONTRACTS_DIR="$DEVNET_DIR/../contracts"
+ADDRESSES_FILE="$DEVNET_DIR/addresses.json"
+RPC_URL="http://localhost:8545"
+CHAIN_ID="1337"
+DEPLOYER_PRIVATE_KEY="0x06f911c1ecb2053bb443ba0a0e28d630c583c3c0c2f334a9ecdc8c7c6ad4ea15"
+STAKING_REGISTRY="0xd51c04d7a0b01124e84de152f4e56d9eecb22d2f"
+PAYMASTER_MAX_TRANSACTION_COST_WEI="10000000000000000"
+PAYMASTER_FUNDING_WEI="1000000000000000000"
+PAYMASTER_STAKE="1ether"
+UNSTAKE_DELAY_SECONDS="86400"
+BROADCAST_FILE="$CONTRACTS_DIR/broadcast/Deploy.s.sol/$CHAIN_ID/run-latest.json"
+
+DEPLOYER="$(cast wallet address "$DEPLOYER_PRIVATE_KEY")"
+REGISTRY_CODE="$(cast code --rpc-url "$RPC_URL" "$STAKING_REGISTRY")"
+if [ "$REGISTRY_CODE" = "0x" ]; then
+  echo "error: no staking registry code at $STAKING_REGISTRY" >&2
+  exit 1
+fi
+
+if [ ! -d "$CONTRACTS_DIR/node_modules" ]; then
+  (cd "$CONTRACTS_DIR" && npm ci)
+fi
+
+(cd "$CONTRACTS_DIR" && \
+  PAYMASTER_OWNER="$DEPLOYER" \
+  PAYMASTER_MAX_TRANSACTION_COST_WEI="$PAYMASTER_MAX_TRANSACTION_COST_WEI" \
+  PAYMASTER_FUNDING_WEI="$PAYMASTER_FUNDING_WEI" \
+  STAKING_REGISTRY="$STAKING_REGISTRY" \
+  forge script script/Deploy.s.sol --tc Deploy --rpc-url "$RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY" \
+    --broadcast --skip-simulation --slow)
+
+FACTORY="$(jq -r '[.transactions[] | select(.contractName == "FaestAccountFactory")][0].contractAddress' "$BROADCAST_FILE")"
+PAYMASTER="$(jq -r '[.transactions[] | select(.contractName == "SponsorPaymaster")][0].contractAddress' "$BROADCAST_FILE")"
+for address in "$FACTORY" "$PAYMASTER"; do
+  if [ "$(cast code --rpc-url "$RPC_URL" "$address")" = "0x" ]; then
+    echo "error: no code at $address" >&2
+    exit 1
+  fi
+done
+
+cast send --rpc-url "$RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY" --value "$PAYMASTER_STAKE" \
+  "$PAYMASTER" "addStake(uint32)" "$UNSTAKE_DELAY_SECONDS" > /dev/null
+PAYMASTER_DEPOSIT="$(cast call --rpc-url "$RPC_URL" "$STAKING_REGISTRY" "getDepositInfo(address)(uint256,uint32,uint64)" "$PAYMASTER" | tr '\n' ' ')"
+
+jq -n --arg factory "$FACTORY" --arg paymaster "$PAYMASTER" --arg registry "$STAKING_REGISTRY" \
+  --arg deployer "$DEPLOYER" --argjson chainId "$CHAIN_ID" \
+  '{chainId: $chainId, deployer: $deployer, stakingRegistry: $registry, faestAccountFactory: $factory, sponsorPaymaster: $paymaster}' \
+  > "$ADDRESSES_FILE"
+cat "$ADDRESSES_FILE"
+echo "paymaster deposit (stake, unstakeDelaySec, withdrawTime): $PAYMASTER_DEPOSIT"
