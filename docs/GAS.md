@@ -29,6 +29,7 @@ signatures (`vectors/fixtures/em128f.json`, KAT counts 0 to 3).
 | `FAESTCore` | **384,957,319** | 384,937,283 / 385,012,376 | 22.9 |
 | `FAESTReference` | 679,349,729 | 679,330,031 / 679,420,498 | 40.5 |
 | SLH-DSA-SHA2-128s ([fastslhdsa](https://github.com/gakonst/fastslhdsa), solc median) | 675,926 | | 0.04 |
+| `FAEST_VERIFY` precompile ([draft EIP](EIP-faest-precompile.md), fixed price) | 340,000 | | 0.02 |
 
 Gas is almost constant: it varies by 0.02% between the fixtures, with the
 challenge-dependent positions of the opened and hidden tree nodes.

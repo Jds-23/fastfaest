@@ -147,6 +147,9 @@ AES-128 in EVM code and 12% is SHAKE (Keccak-f[1600] in EVM code, since the
 `keccak256` opcode cannot pad for SHAKE); a wallet that checks FAEST signatures
 needs a precompile ([docs/GAS.md](docs/GAS.md)).
 
+A draft EIP for that precompile, `FAEST_VERIFY` at `0x01fa` for a fixed 340,000
+gas, is in [docs/EIP-faest-precompile.md](docs/EIP-faest-precompile.md).
+
 ## Design
 
 - The Rust crate exposes no `faest` types, only byte arrays, and re-exports
