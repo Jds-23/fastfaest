@@ -14,12 +14,14 @@ and the alternative mempool admits and gets included.
   `mempool-sidecar-faest:local` (sidecar `erc8421-budget` branch, `docker build -t mempool-sidecar-faest:local .`).
 - Foundry (`forge`, `cast`), `jq`, `curl`, Node.js 20.12 or newer.
 - The WebAssembly binding built in `bindings/node` (`npm pack` there runs `scripts/build`).
+- The TypeScript SDK built in `sdk` (`npm ci && npm run build`); the e2e links both with `file:`.
 
 ## Run
 
 ```sh
 devnet/up                       # genesis, chain, sidecar; returns once Hegota is active (about 7.5 minutes)
 devnet/deploy                   # FaestAccountFactory + SponsorPaymaster, stakes the paymaster, writes devnet/addresses.json
+(cd sdk && npm ci && npm run build)
 (cd devnet/e2e && npm install && npm run e2e)
 devnet/down                     # stop the containers, keep ./data
 devnet/down --wipe              # stop and delete ./data and addresses.json
@@ -27,8 +29,8 @@ devnet/down --wipe              # stop and delete ./data and addresses.json
 
 `devnet/up` refuses to start over an existing chain: run `devnet/down --wipe` first.
 
-`devnet/e2e` creates a FAEST account through the factory, which stakes it in the staking
-registry at creation, then sends a frame transaction `VERIFY(EXECUTION_AND_PAYMENT, 400,000 gas)` +
+`devnet/e2e` uses the `@fastfaest/sdk` package in [sdk](../sdk/README.md). It creates a FAEST
+account through the factory, which stakes it in the staking registry at creation, then sends a frame transaction `VERIFY(EXECUTION_AND_PAYMENT, 400,000 gas)` +
 `SENDER(execute(recipient, 0.01 ETH))` signed with FAEST (signature entry 0, scheme `ARBITRARY`,
 5,060 bytes). It submits the transaction to ethrex (`eth_sendRawTransaction`, rejected: the
 validation prefix exceeds `MAX_VERIFY_GAS = 100,000`) and to the sidecar

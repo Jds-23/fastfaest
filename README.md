@@ -82,11 +82,12 @@ Build the WebAssembly binding and install the npm dependencies:
 cd fastfaest
 (cd bindings/node && npm run build)
 (cd contracts && npm ci)
+(cd sdk && npm ci && npm run build)
 (cd devnet/e2e && npm install)
 ```
 
-`devnet/e2e` depends on `bindings/node` through `file:../../bindings/node`, so
-build the binding first. `scripts/check` and `devnet/deploy` also run
+`devnet/e2e` depends on `bindings/node` and `sdk` through `file:` links, so
+build both first. `scripts/check` and `devnet/deploy` also run
 `npm ci` in `contracts` themselves.
 
 ## Library quick start
@@ -96,6 +97,7 @@ build the binding first. `scripts/check` and `devnet/deploy` also run
 | Rust | `cargo add fastfaest --git https://github.com/Jds-23/fastfaest` | [docs/ABI.md](docs/ABI.md) |
 | Node.js | `cd bindings/node && npm pack`, then `npm install /path/to/fastfaest/bindings/node/fastfaest-0.1.0.tgz` in your project | [docs/ABI.md](docs/ABI.md) |
 | Solidity | `forge install Jds-23/fastfaest` | [solidity](solidity/README.md) |
+| TypeScript (viem) | `(cd sdk && npm ci && npm run build)`, then `npm install /path/to/fastfaest/sdk` | [sdk](sdk/README.md) |
 
 The Node.js package builds from source: `npm pack` runs `scripts/build`, which
 needs Rust with the `wasm32-unknown-unknown` target and wasm-bindgen-cli
@@ -163,7 +165,7 @@ binding, runs the Node.js example and replays the KAT entries through
 WebAssembly, checks the generated Keccak code and `forge fmt`, verifies the four
 fixtures and their one-bit mutations with `FAESTReference` and `FAESTCore`
 (the Solidity gas limit is lifted in `solidity/foundry.toml`), builds
-`contracts`, and runs `cargo fmt --check`. It ends with `check passed` and needs
+`contracts`, type-checks and builds `sdk`, and runs `cargo fmt --check`. It ends with `check passed` and needs
 cargo, wasm-bindgen, node, npm, forge and python3.
 
 In the ethrex fork, the precompile check runs a local ethrex node from a release
@@ -227,7 +229,7 @@ output, in order:
   `prefix gas budget exceeded: 400100 > 100000 (MAX_VERIFY_GAS)`.
 - `self-paid: alt mempool (sidecar eth_sendFrameTransaction) admitted`: the
   transaction hash; the staked account has a verification budget of 1,000,000.
-- `self-paid: included`: receipt with status `0x1`, every frame status 1,
+- `self-paid: included`: receipt with status 1, every frame status 1,
   `gasUsed` 657,240.
 - `self-paid: VERIFY frame gas used`: about 366,700 (366,758 measured).
 - The same for a `sponsored` transaction from a second account that holds 0 ETH
