@@ -1,0 +1,8 @@
+{
+  "name": "fastfaest-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "@forshtat/hegota-support": "0.0.1"
+  }
+}
