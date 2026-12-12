@@ -74,7 +74,9 @@ document are to be interpreted as described in RFC 2119 and RFC 8174.
 
 From `FORK` on, a precompiled contract is available at
 `FAEST_VERIFY_ADDRESS`. It is a precompile for the purpose of EIP-2929 and is
-in the set of addresses warm at the start of every transaction.
+in the set of addresses warm at the start of every transaction. The reference
+implementation warms it from `FORK` on, so a call to it never pays the cold
+account access cost.
 
 ### Scheme
 
@@ -328,12 +330,6 @@ a new input length, never a silent change at this address.
 
 ## Open questions
 
-- **Warm address.** The specification puts `FAEST_VERIFY_ADDRESS` in the
-  warm set like every precompile (EIP-2929). The reference implementation
-  does not: ethrex warms only the contiguous range `0x01` to `0x11` and
-  `0x100`, so the first call to `0x1fa` in a transaction pays the cold account
-  access cost (3,000 gas under EIP-8038 at Amsterdam and later, 2,600 before).
-  The implementation should add the address to its warm precompile set.
 - **Mempool.** 340,000 gas exceeds `MAX_VERIFY_GAS = 100_000` of EIP-8141.
   Whether EIP-8141 should raise the budget for known precompiles, meter proof
   verification separately, or leave FAEST accounts to alternative mempools is
