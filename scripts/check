@@ -2,11 +2,24 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+for tool in cargo wasm-bindgen node; do
+    command -v "$tool" >/dev/null || { echo "missing $tool (wasm-bindgen: cargo install wasm-bindgen-cli --version 0.2.130)" >&2; exit 1; }
+done
+
 echo "== build"
 cargo build --release --workspace --examples
 
 echo "== kat"
 cargo run --quiet --release --example kat
+
+echo "== fixtures"
+cargo run --quiet --release --example fixtures
+git diff --exit-code -- vectors/fixtures
+
+echo "== wasm"
+bindings/node/scripts/build
+node bindings/node/examples/sign.mjs
+node bindings/node/scripts/kat.mjs
 
 echo "== fmt"
 cargo fmt --all --check

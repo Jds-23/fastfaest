@@ -1,0 +1,16 @@
+[package]
+name = "fastfaest-wasm"
+description = "WebAssembly bindings for fastfaest"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fastfaest = { path = "../rust/fastfaest" }
+wasm-bindgen = "=0.2.130"
+getrandom = { version = "=0.4.3", features = ["sys_rng", "wasm_js"] }

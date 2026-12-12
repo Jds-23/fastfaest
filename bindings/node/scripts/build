@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+repository="$(cd ../.. && pwd)"
+
+cargo build --release --target wasm32-unknown-unknown -p fastfaest-wasm
+wasm-bindgen --target web --out-dir lib/generated --out-name fastfaest --no-typescript \
+    "$repository/target/wasm32-unknown-unknown/release/fastfaest_wasm.wasm"

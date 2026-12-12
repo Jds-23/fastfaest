@@ -1,0 +1,38 @@
+{
+  "name": "fastfaest",
+  "version": "0.1.0",
+  "description": "FAEST EM-128f post-quantum signatures for Node.js, compiled to WebAssembly from Rust",
+  "license": "MIT OR Apache-2.0",
+  "keywords": [
+    "faest",
+    "post-quantum",
+    "signature",
+    "cryptography",
+    "wasm"
+  ],
+  "type": "module",
+  "main": "./lib/index.mjs",
+  "types": "./lib/fastfaest.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/fastfaest.d.ts",
+      "default": "./lib/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.mjs",
+    "lib/fastfaest.d.ts",
+    "lib/generated/fastfaest.js",
+    "lib/generated/fastfaest_bg.wasm",
+    "examples/"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "scripts/build",
+    "prepack": "scripts/build"
+  }
+}
