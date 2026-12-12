@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DEVNET_DIR="$(cd "$(dirname "$0")" && pwd)"
+DATA_DIR="$DEVNET_DIR/data"
+COMPOSE_ENV="$DATA_DIR/compose.env"
+WIPE_FLAG="--wipe"
+
+if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ "$1" != "$WIPE_FLAG" ]; }; then
+  echo "usage: devnet/down [$WIPE_FLAG]" >&2
+  exit 1
+fi
+
+if [ -f "$COMPOSE_ENV" ]; then
+  docker compose --project-directory "$DEVNET_DIR" --env-file "$COMPOSE_ENV" down --remove-orphans
+fi
+
+if [ "$#" -eq 1 ]; then
+  docker run --rm -v "$DEVNET_DIR:/devnet" alpine:latest rm -rf /devnet/data
+  rm -f "$DEVNET_DIR/addresses.json"
+fi

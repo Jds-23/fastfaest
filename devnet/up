@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DEVNET_DIR="$(cd "$(dirname "$0")" && pwd)"
+DATA_DIR="$DEVNET_DIR/data"
+COMPOSE_ENV="$DATA_DIR/compose.env"
+NETWORK_NAME="faest-devnet_default"
+LIGHTHOUSE_BEACON_1_IP="172.30.81.10"
+BEACON_HTTP_PORT="5052"
+ETHREX_RPC_URL="http://localhost:8545"
+SIDECAR_RPC_URL="http://localhost:14337/rpc"
+DEPLOYER_PRIVATE_KEY="0x06f911c1ecb2053bb443ba0a0e28d630c583c3c0c2f334a9ecdc8c7c6ad4ea15"
+FAUCET_FUNDING_ETH="1000ether"
+FAEST_VERIFY_ADDRESS="0x00000000000000000000000000000000000001fa"
+POLL_INTERVAL_SECONDS="3"
+ENR_POLL_ATTEMPTS_MAX="60"
+RPC_POLL_ATTEMPTS_MAX="60"
+HEGOTA_POLL_ATTEMPTS_MAX="400"
+
+compose() {
+  docker compose --project-directory "$DEVNET_DIR" --env-file "$COMPOSE_ENV" "$@"
+}
+
+rpc_hex() {
+  local url="$1" method="$2" params="$3"
+  curl -sf "$url" -H 'content-type: application/json' \
+    --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$method\",\"params\":$params}" | jq -r .result
+}
+
+write_env() {
+  printf 'GENESIS_TIMESTAMP=%s\nLIGHTHOUSE_BEACON_1_IP=%s\nLIGHTHOUSE_BEACON_1_ENR=%s\nSKANDHA_FAUCET_KEY=%s\n' \
+    "$GENESIS_TIMESTAMP" "$LIGHTHOUSE_BEACON_1_IP" "$1" "$FAUCET_PRIVATE_KEY" > "$COMPOSE_ENV"
+}
+
+if [ -e "$DATA_DIR/genesis" ]; then
+  echo "error: $DATA_DIR already holds a chain; run devnet/down --wipe first" >&2
+  exit 1
+fi
+
+START_SECONDS="$(date +%s)"
+GENESIS_TIMESTAMP="$START_SECONDS"
+mkdir -p "$DATA_DIR"
+FAUCET_PRIVATE_KEY="0x$(openssl rand -hex 32)"
+FAUCET_ADDRESS="$(cast wallet address "$FAUCET_PRIVATE_KEY")"
+write_env "pending"
+
+echo "genesis timestamp $GENESIS_TIMESTAMP"
+compose run --rm genesis
+compose run --rm validator-keys
+compose up -d ethrex lighthouse-beacon
+
+ENR=""
+for ((attempt = 0; attempt < ENR_POLL_ATTEMPTS_MAX; attempt++)); do
+  ENR="$(docker run --rm --network "$NETWORK_NAME" curlimages/curl:latest -sf \
+    "http://$LIGHTHOUSE_BEACON_1_IP:$BEACON_HTTP_PORT/eth/v1/node/identity" 2>/dev/null | jq -r '.data.enr // empty' || true)"
+  if [ -n "$ENR" ]; then break; fi
+  sleep "$POLL_INTERVAL_SECONDS"
+done
+if [ -z "$ENR" ]; then
+  echo "error: lighthouse-beacon ENR not available" >&2
+  exit 1
+fi
+echo "lighthouse-beacon ENR $ENR"
+write_env "$ENR"
+compose up -d lighthouse-beacon-2 lighthouse-validator
+
+CHAIN_ID=""
+for ((attempt = 0; attempt < RPC_POLL_ATTEMPTS_MAX; attempt++)); do
+  CHAIN_ID="$(rpc_hex "$ETHREX_RPC_URL" eth_chainId '[]' 2>/dev/null || true)"
+  if [ -n "$CHAIN_ID" ] && [ "$CHAIN_ID" != "null" ]; then break; fi
+  sleep "$POLL_INTERVAL_SECONDS"
+done
+if [ -z "$CHAIN_ID" ] || [ "$CHAIN_ID" = "null" ]; then
+  echo "error: ethrex RPC not answering" >&2
+  exit 1
+fi
+compose up -d sidecar
+
+HEGOTA_TIME="$(jq -r '.config.bogotaTime // empty' "$DATA_DIR/genesis/metadata/genesis.json")"
+if [ -z "$HEGOTA_TIME" ]; then
+  echo "error: genesis has no bogotaTime (Hegota)" >&2
+  exit 1
+fi
+echo "chain id $((CHAIN_ID)), hegota at $HEGOTA_TIME"
+
+FAUCET_FUNDED="false"
+HEGOTA_ACTIVE="false"
+for ((attempt = 0; attempt < HEGOTA_POLL_ATTEMPTS_MAX; attempt++)); do
+  BLOCK_NUMBER="$(rpc_hex "$ETHREX_RPC_URL" eth_blockNumber '[]' 2>/dev/null || echo 0x0)"
+  if [ "$FAUCET_FUNDED" = "false" ] && [ $((BLOCK_NUMBER)) -gt 0 ]; then
+    cast send --async --rpc-url "$ETHREX_RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY" \
+      --value "$FAUCET_FUNDING_ETH" "$FAUCET_ADDRESS" > /dev/null
+    FAUCET_FUNDED="true"
+  fi
+  CURRENT_FAEST_VERIFY="$(curl -sf "$ETHREX_RPC_URL" -H 'content-type: application/json' \
+    --data '{"jsonrpc":"2.0","id":1,"method":"eth_config","params":[]}' | jq -r '.result.current.precompiles.FAEST_VERIFY // empty' || true)"
+  if [ "$CURRENT_FAEST_VERIFY" = "$FAEST_VERIFY_ADDRESS" ]; then
+    HEGOTA_ACTIVE="true"
+    break
+  fi
+  printf '\rblock %d, %ds to hegota ' "$((BLOCK_NUMBER))" "$((HEGOTA_TIME - $(date +%s)))"
+  sleep "$POLL_INTERVAL_SECONDS"
+done
+echo
+if [ "$HEGOTA_ACTIVE" = "false" ]; then
+  echo "error: hegota not active after polling" >&2
+  exit 1
+fi
+
+SIDECAR_CHAIN_ID="$(rpc_hex "$SIDECAR_RPC_URL" eth_chainId '[]')"
+echo "hegota active at block $((BLOCK_NUMBER)) after $(($(date +%s) - START_SECONDS))s"
+echo "ethrex $ETHREX_RPC_URL, sidecar $SIDECAR_RPC_URL (chain $((SIDECAR_CHAIN_ID))), faucet $FAUCET_ADDRESS"
