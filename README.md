@@ -24,6 +24,9 @@ ERC-8421 alternative mempool and included.
 - Smart accounts: EIP-8141 accounts whose only key is a FAEST public key
   ([contracts](contracts/README.md)), run end to end on a local devnet
   ([devnet](devnet/README.md)).
+- Wallet: a browser passkey wallet that derives the FAEST key from the WebAuthn
+  PRF extension in a Web Worker and sends sponsored frame transactions on the
+  devnet ([wallet](wallet/README.md)).
 
 ## Repositories
 
@@ -166,7 +169,7 @@ binding, runs the Node.js example and replays the KAT entries through
 WebAssembly, checks the generated Keccak code and `forge fmt`, verifies the four
 fixtures and their one-bit mutations with `FAESTReference` and `FAESTCore`
 (the Solidity gas limit is lifted in `solidity/foundry.toml`), builds
-`contracts`, type-checks and builds `sdk`, and runs `cargo fmt --check`. It ends with `check passed` and needs
+`contracts`, type-checks and builds `sdk`, type-checks `wallet`, and runs `cargo fmt --check`. It ends with `check passed` and needs
 cargo, wasm-bindgen, node, npm, forge and python3.
 
 In the ethrex fork, the precompile check runs a local ethrex node from a release
