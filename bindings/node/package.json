@@ -18,11 +18,17 @@
       "types": "./lib/fastfaest.d.ts",
       "default": "./lib/index.mjs"
     },
+    "./web": {
+      "types": "./lib/web.d.ts",
+      "default": "./lib/web.mjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "lib/index.mjs",
     "lib/fastfaest.d.ts",
+    "lib/web.mjs",
+    "lib/web.d.ts",
     "lib/generated/fastfaest.js",
     "lib/generated/fastfaest_bg.wasm",
     "examples/"
