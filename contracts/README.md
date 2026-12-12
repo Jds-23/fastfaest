@@ -69,13 +69,14 @@ its nonce starts at 8.
 | first access to `0x1fa` (cold in the ethrex fork) | 3,000 |
 | five cold helper calls (`SIGPARAM`, `TXPARAM`, `SIGDATACOPY`, `FRAMEPARAM`, `APPROVE`) | about 15,000 |
 | copies and memory for 5,060 + 5,124 bytes, ABI work | about 5,000 |
-| total | about 365,000 (estimate, not measured) |
+| total, estimated | about 365,000 |
+| total, measured on the devnet ([devnet](../devnet/README.md)) | 366,758 |
 
 Give the `VERIFY` frame 400,000 execution gas. That is more than EIP-8141's
 `MAX_VERIFY_GAS = 100,000`, so ethrex's canonical mempool refuses the
-transaction; the workshop sidecar enforces the same limit on the validation
-prefix. A FAEST account transaction needs an alternative mempool that raises
-the limit, or direct inclusion. The 5,060-byte signature also costs about
+transaction. ERC-8421 alternative mempools budget verification gas per entity
+(100,000 unstaked, 1,000,000 staked), so a staked FAEST account is admitted
+there; an unstaked one needs direct inclusion. The 5,060-byte signature also costs about
 80,000 gas of transaction data.
 
 ## Build and deploy
